@@ -1,0 +1,3279 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<!-- XHS CDN(xhscdn.com) 등은 Referer 검증으로 외부 사이트(127.0.0.1) 차단.
+     no-referrer 로 보내면 일반적으로 통과 (Referer 헤더 자체 미전송). -->
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>영상 탐색기 · 다운로더</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d0d0d;--surface:#181818;--surface2:#222;--border:#2a2a2a;
+  --text:#e8e8e8;--muted:#888;
+  --yt:#ff0000;--rd:#ff4500;--tt:#69c9d0;--dy:#fe2c55;--xhs:#ff2442;
+  --btn:#3b82f6;--btn-h:#2563eb;
+  --green:#22c55e;--orange:#f97316;
+}
+body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;min-height:100vh;padding-bottom:260px}
+
+/* ── 헤더 ── */
+header{
+  position:sticky;top:0;z-index:200;
+  background:rgba(13,13,13,.95);backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--border);
+}
+.header-inner{max-width:1500px;margin:0 auto;padding:12px 20px;display:flex;flex-direction:column;gap:10px}
+.brand{font-size:17px;font-weight:700;letter-spacing:-.3px}
+.brand span{color:var(--btn)}
+
+/* 검색바 줄 */
+.search-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:relative}
+.search-wrap{flex:1;min-width:200px;position:relative}
+.search-box{
+  width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:10px;
+  padding:10px 16px;color:var(--text);font-size:15px;outline:none;transition:border-color .2s;
+}
+.search-box:focus{border-color:var(--btn)}
+.search-box::placeholder{color:var(--muted)}
+
+/* 자동완성 드롭다운 */
+#suggest-drop{
+  position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:300;
+  background:var(--surface);border:1px solid var(--border);border-radius:10px;
+  overflow:hidden;display:none;
+}
+.sug-item{padding:9px 16px;font-size:14px;cursor:pointer;transition:background .15s}
+.sug-item:hover{background:var(--surface2)}
+
+.btn-search{
+  background:var(--btn);color:#fff;border:none;border-radius:10px;
+  padding:10px 22px;font-size:15px;font-weight:600;cursor:pointer;white-space:nowrap;
+  transition:background .2s;
+}
+.btn-search:hover{background:var(--btn-h)}
+
+/* 필터 줄 */
+.filter-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.chip{
+  display:flex;align-items:center;gap:5px;padding:6px 14px;border-radius:20px;
+  border:1px solid var(--border);background:var(--surface2);
+  cursor:pointer;font-size:13px;font-weight:600;transition:all .2s;user-select:none;
+}
+.chip.yt{border-color:var(--yt);color:var(--yt)}.chip.yt.on{background:var(--yt);color:#fff}
+.chip.rd{border-color:var(--rd);color:var(--rd)}.chip.rd.on{background:var(--rd);color:#fff}
+.chip.tt{border-color:var(--tt);color:var(--tt)}.chip.tt.on{background:var(--tt);color:#000}
+.chip.dy{border-color:var(--dy);color:var(--dy)}.chip.dy.on{background:var(--dy);color:#fff}
+.chip.xhs{border-color:var(--xhs);color:var(--xhs)}.chip.xhs.on{background:var(--xhs);color:#fff}
+.chip.nv{border-color:#03c75a;color:#03c75a}.chip.nv.on{background:#03c75a;color:#fff}
+
+select.flt{
+  background:var(--surface2);border:1px solid var(--border);border-radius:8px;
+  color:var(--text);padding:6px 10px;font-size:13px;outline:none;cursor:pointer;
+}
+.lang-toggle{display:flex;gap:4px;margin-left:auto}
+.lang-btn{
+  padding:5px 11px;border-radius:8px;border:1px solid var(--border);
+  background:var(--surface2);color:var(--muted);font-size:12px;font-weight:700;cursor:pointer;
+  transition:all .2s;
+}
+.lang-btn.active{background:var(--btn);border-color:var(--btn);color:#fff}
+
+/* ── 번역 토글 (中/日/英 추가 검색) ── */
+.tr-toggle{display:flex;gap:4px;margin-left:8px;align-items:center}
+.tr-toggle .tr-label{font-size:10px;color:var(--muted);letter-spacing:.5px;text-transform:uppercase;margin-right:2px}
+.tr-btn{
+  padding:5px 9px;border-radius:6px;border:1px solid var(--border);
+  background:var(--surface2);color:var(--muted);
+  font-size:13px;font-weight:700;cursor:pointer;transition:all .15s;
+  display:flex;align-items:center;gap:3px;
+}
+.tr-btn::before{content:"☐";font-size:11px;opacity:.6}
+.tr-btn.on{background:#1e3a2a;border-color:var(--green);color:#bef5d0}
+.tr-btn.on::before{content:"☑";opacity:1}
+
+/* ── 상태바 ── */
+#status-bar{
+  max-width:1500px;margin:10px auto 0;padding:0 20px;
+  font-size:13px;color:var(--muted);display:none;align-items:center;gap:10px;
+}
+.spinner{
+  width:15px;height:15px;border:2px solid var(--border);
+  border-top-color:var(--btn);border-radius:50%;animation:spin .7s linear infinite;flex-shrink:0;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── 메인 ── */
+main{max-width:1500px;margin:20px auto;padding:0 20px}
+
+/* 카테고리 칩 */
+#cat-section{margin-bottom:28px}
+#cat-section h3{font-size:13px;color:var(--muted);font-weight:600;letter-spacing:.5px;text-transform:uppercase;margin-bottom:10px}
+.cat-chips{display:flex;flex-wrap:wrap;gap:8px}
+.cat-chip{
+  padding:8px 16px;border-radius:20px;border:1px solid var(--border);
+  background:var(--surface2);color:var(--text);font-size:13px;cursor:pointer;
+  transition:all .2s;
+}
+.cat-chip:hover{background:var(--btn);border-color:var(--btn);color:#fff}
+
+/* 트렌딩 */
+#trending-section{margin-bottom:32px}
+#trending-section h3{font-size:13px;color:var(--muted);font-weight:600;letter-spacing:.5px;text-transform:uppercase;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+#trending-section h3::after{content:'';flex:1;height:1px;background:var(--border)}
+
+/* 섹션 */
+.platform-section{margin-bottom:32px}
+.section-title{
+  font-size:13px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;
+  color:var(--muted);margin-bottom:12px;display:flex;align-items:center;gap:8px;
+}
+.section-title::after{content:'';flex:1;height:1px;background:var(--border)}
+.yt-tabs{display:flex;gap:4px}
+.yt-tab{background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--muted);padding:3px 10px;font-size:12px;cursor:pointer;transition:all .15s;white-space:nowrap}
+.yt-tab.active{background:#ff0000;border-color:#ff0000;color:#fff}
+.yt-tab:hover:not(.active){border-color:var(--muted)}
+
+/* 그리드 */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+
+/* 카드 */
+.card{
+  background:var(--surface);border:1px solid var(--border);border-radius:12px;
+  overflow:visible;display:flex;flex-direction:column;cursor:default;
+  transition:transform .2s,border-color .2s;
+  position:relative;
+}
+.card:hover{transform:translateY(-3px);border-color:#444}
+.thumb-wrap{position:relative;aspect-ratio:16/9;overflow:hidden;background:#111;border-radius:12px 12px 0 0}
+.thumb-wrap img{width:100%;height:100%;object-fit:cover;transition:transform .3s}
+.card:hover .thumb-wrap img{transform:scale(1.04)}
+.thumb-placeholder{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:36px;color:#333}
+.badge-platform{
+  position:absolute;top:8px;left:8px;padding:3px 8px;border-radius:6px;font-size:11px;font-weight:700;
+}
+.badge-platform.youtube{background:var(--yt)}
+.badge-platform.tiktok{background:var(--tt);color:#000}
+.badge-platform.reddit{background:var(--rd)}
+.badge-platform.douyin{background:#161823;border:1px solid #fe2c55;color:#fe2c55}
+.badge-platform.xiaohongshu{background:#ff2442}
+.badge-platform.naver{background:#03c75a}
+.badge-dur{position:absolute;bottom:8px;right:8px;background:rgba(0,0,0,.78);padding:2px 7px;border-radius:5px;font-size:11px;font-weight:600}
+.card-body{padding:11px;display:flex;flex-direction:column;gap:7px;flex:1}
+.card-title{font-size:13px;font-weight:600;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card-meta{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted)}
+.card-uploader{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:58%}
+.card-actions{margin-top:auto;display:flex;gap:6px}
+.btn-play{
+  flex:1;padding:7px;border:1px solid #2d5a2d;border-radius:8px;
+  background:#1a3a1a;color:#4ade80;font-size:12px;font-weight:700;
+  cursor:pointer;transition:background .2s;
+}
+.btn-play:hover{background:#2d5a2d}
+.btn-dl{
+  flex:1;padding:7px;border:1px solid var(--border);border-radius:8px;
+  background:var(--surface2);color:var(--text);font-size:12px;font-weight:600;
+  cursor:pointer;transition:all .2s;
+}
+.btn-dl:hover{background:var(--btn);border-color:var(--btn);color:#fff}
+/* ── 자막 모달 ── */
+#tr-overlay{
+  position:fixed;inset:0;background:rgba(0,0,0,.75);
+  display:none;align-items:center;justify-content:center;
+  /* z-index 600: 플레이어 모달(z-index 500) 위에 쌓이도록 한다.
+     플레이어를 열어둔 채로 스크립트 모달을 띄울 수 있게 하기 위함. */
+  z-index:600;
+}
+#tr-overlay.open{display:flex}
+#tr-modal{
+  background:var(--surface);border:1px solid var(--border);border-radius:14px;
+  width:min(700px,95vw);max-height:85vh;display:flex;flex-direction:column;overflow:hidden;
+  box-shadow:0 8px 40px rgba(0,0,0,.7);
+}
+#tr-header{
+  padding:14px 18px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:10px;
+}
+#tr-title{font-size:14px;font-weight:700;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tr-close{background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer;line-height:1;padding:0}
+#tr-close:hover{color:var(--text)}
+#tr-controls{
+  padding:10px 18px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+}
+#tr-lang-sel{
+  background:var(--surface2);border:1px solid var(--border);border-radius:6px;
+  color:var(--text);padding:5px 10px;font-size:13px;outline:none;
+}
+#tr-model-sel{display:none!important;/* removed — model hardcoded to base */
+}
+#tr-extract-btn{
+  background:var(--btn);border:none;border-radius:7px;color:#fff;
+  padding:6px 16px;font-size:13px;font-weight:700;cursor:pointer;transition:background .2s;
+}
+#tr-extract-btn:hover{background:var(--btn-h)}
+#tr-extract-btn:disabled{background:#333;color:#666;cursor:not-allowed}
+#tr-dl-row{display:flex;gap:6px;margin-left:auto}
+.tr-dl-btn{
+  background:var(--surface2);border:1px solid var(--border);border-radius:6px;
+  color:var(--text);padding:4px 10px;font-size:12px;cursor:pointer;transition:all .2s;
+}
+.tr-dl-btn:hover{background:var(--btn);border-color:var(--btn);color:#fff}
+.tr-dl-btn:disabled{opacity:.4;cursor:not-allowed}
+#tr-status{
+  padding:8px 18px;font-size:12px;color:var(--muted);
+  border-bottom:1px solid var(--border);display:none;align-items:center;gap:8px;
+}
+#tr-status.show{display:flex}
+.tr-spinner{
+  width:13px;height:13px;border:2px solid var(--border);
+  border-top-color:var(--btn);border-radius:50%;animation:spin .7s linear infinite;flex-shrink:0;
+}
+#tr-body{flex:1;overflow-y:auto;padding:14px 18px}
+#tr-body:empty::before{content:'추출 버튼을 눌러 자막을 가져오세요';color:var(--muted);font-size:13px}
+.tr-seg{
+  display:flex;gap:10px;padding:5px 0;border-bottom:1px solid #1e1e1e;
+  font-size:13px;line-height:1.5;
+}
+.tr-seg:last-child{border-bottom:none}
+.tr-ts{color:var(--muted);font-size:11px;flex-shrink:0;padding-top:2px;font-variant-numeric:tabular-nums;min-width:52px}
+.tr-txt{flex:1}
+#tr-fulltext{
+  font-size:13px;line-height:1.7;white-space:pre-wrap;color:var(--text);
+  display:none;padding:4px 0;
+}
+#tr-view-toggle{
+  background:none;border:1px solid var(--border);border-radius:6px;
+  color:var(--muted);padding:4px 10px;font-size:12px;cursor:pointer;
+}
+#tr-view-toggle:hover{background:var(--surface2);color:var(--text)}
+#tr-meta{font-size:11px;color:var(--muted);padding:4px 18px 10px;border-top:1px solid var(--border)}
+
+/* 스켈레톤 */
+.skeleton{
+  background:linear-gradient(90deg,#1a1a1a 25%,#252525 50%,#1a1a1a 75%);
+  background-size:200% 100%;animation:shimmer 1.4s infinite;border-radius:8px;
+}
+@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+
+/* ── 쇼츠/롱폼 구분 ── */
+.sub-label{
+  font-size:11px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;
+  color:var(--muted);margin:10px 0 7px;display:flex;align-items:center;gap:5px;
+}
+.shorts-row{
+  display:grid;grid-template-rows:repeat(2,auto);grid-auto-columns:148px;
+  grid-auto-flow:column;gap:10px;overflow-x:auto;
+  scroll-behavior:smooth;
+  scrollbar-width:none;-ms-overflow-style:none;   /* 가로 스크롤바 숨김 (화살표로 이동) */
+}
+.shorts-row::-webkit-scrollbar{display:none}
+.card.short{width:148px;scroll-snap-align:start;}
+.card.short .thumb-wrap{aspect-ratio:9/16;}
+/* 롱폼 가로행 — 16:9 카드를 균일 폭으로 한 줄 스크롤 (즐겨찾기 피드 등) */
+.lf-row{display:flex;gap:12px;overflow-x:auto;scroll-behavior:smooth;
+  scrollbar-width:none;-ms-overflow-style:none;}
+.lf-row::-webkit-scrollbar{display:none}
+.lf-row > .card{flex:0 0 248px;width:248px;scroll-snap-align:start;}
+.shorts-nav-btn{background:none;border:1px solid var(--border);border-radius:4px;color:var(--muted);cursor:pointer;padding:0 8px;height:22px;font-size:16px;line-height:1;transition:all .15s}
+.shorts-nav-btn:hover{background:var(--surface);color:var(--fg)}
+/* 가로줄(쇼츠/채널) 좌우 오버레이 화살표 */
+.shorts-viewport{position:relative}
+.shorts-arrow{
+  position:absolute;top:50%;transform:translateY(-50%);z-index:6;
+  width:40px;height:84px;display:flex;align-items:center;justify-content:center;
+  background:var(--btn);color:#fff;border:2px solid rgba(255,255,255,.85);
+  border-radius:10px;cursor:pointer;font-size:30px;font-weight:800;line-height:1;
+  box-shadow:0 3px 14px rgba(0,0,0,.6);
+  opacity:.96;transition:background .15s,transform .15s,opacity .15s;
+}
+.shorts-arrow:hover{background:var(--btn-h);opacity:1;transform:translateY(-50%) scale(1.08)}
+.shorts-arrow.left{left:4px}
+.shorts-arrow.right{right:4px}
+.shorts-arrow[disabled]{display:none}
+
+/* ── 연관 검색어 (검색 후) — 검색창 아래 작은 글씨 추천 ── */
+#rel-section{margin-bottom:14px;}
+.rel-label{font-size:10px;color:var(--muted);margin-bottom:5px;letter-spacing:.3px;}
+.rel-chips{display:flex;flex-wrap:wrap;gap:5px;}
+.rel-chip{
+  font-size:11px;padding:2px 9px;border-radius:11px;
+  border:1px solid var(--border);color:var(--muted);background:transparent;
+  cursor:pointer;transition:all .15s;white-space:nowrap;
+}
+.rel-chip:hover{background:var(--btn);border-color:var(--btn);color:#fff}
+
+/* ── 모달 ── */
+#modal-overlay{
+  position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:500;
+  display:none;align-items:center;justify-content:center;padding:16px;
+}
+#modal-overlay.open{display:flex}
+#modal-box{
+  background:#141414;border:1px solid #333;border-radius:14px;
+  width:min(960px,96vw);max-height:94vh;display:flex;flex-direction:column;overflow:hidden;
+}
+/* aspect-ratio 제거 — 세로 영상(XHS/Shorts 9:16) 도 비율 유지하며 표시 */
+#modal-player{width:100%;max-height:80vh;background:#000;border-radius:14px 14px 0 0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#modal-player iframe{width:100%;aspect-ratio:16/9;border:none;border-radius:14px 14px 0 0}
+#modal-player video{max-width:100%;max-height:80vh;width:auto;height:auto;border:none;border-radius:14px 14px 0 0;object-fit:contain}
+#modal-info{padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#modal-title{font-size:13px;font-weight:600;flex:1;line-height:1.4}
+.modal-spinner{width:38px;height:38px;border:3px solid #333;border-top-color:#4ade80;border-radius:50%;animation:spin .7s linear infinite}
+.modal-err{color:var(--muted);font-size:13px;text-align:center;padding:20px}
+#modal-close{background:none;border:1px solid #444;color:var(--text);border-radius:8px;padding:6px 14px;cursor:pointer;font-size:13px;white-space:nowrap}
+#modal-close:hover{background:#333}
+/* 스크립트 추출 버튼 — 플레이어 하단바에만 노출 */
+#modal-script-btn{background:none;border:1px solid #4a6a4a;color:#7dcf7d;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:12px;white-space:nowrap;transition:background .15s}
+#modal-script-btn:hover{background:#1a2e1a}
+
+/* ── 채널 즐겨찾기 / 차단 ── */
+#chip-bar{display:flex;gap:8px;padding:0 20px;margin:6px auto 0;max-width:1500px;flex-wrap:wrap}
+.chan-chip{background:#222;border:1px solid #333;border-radius:14px;padding:5px 12px;font-size:12px;color:var(--muted);cursor:pointer;user-select:none}
+.chan-chip:hover{background:#2a2a2a;color:var(--text)}
+.chan-chip.blocked.has{background:#3a1010;color:#ff8a8a;border-color:#5a2020}
+.chan-chip.fav.has{background:#1a3a1a;color:#8aff8a;border-color:#205a20}
+
+.card-menu-btn{position:absolute;top:8px;right:8px;width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,0.7);color:#fff;border:none;display:none;align-items:center;justify-content:center;cursor:pointer;font-size:18px;line-height:1;z-index:5;padding:0}
+.card:hover .card-menu-btn{display:flex}
+.card-menu-btn:hover{background:rgba(0,0,0,0.9)}
+.card-menu-dropdown{position:absolute;top:42px;right:8px;background:#1a1a1a;border:1px solid #333;border-radius:8px;padding:4px 0;min-width:200px;z-index:30;display:none;box-shadow:0 4px 14px rgba(0,0,0,0.6)}
+.card-menu-dropdown.open{display:block}
+.card-menu-dropdown button{display:block;width:100%;text-align:left;background:none;border:none;color:var(--text);padding:9px 14px;font-size:13px;cursor:pointer;font-family:inherit}
+.card-menu-dropdown button:hover{background:#2a2a2a}
+
+#chan-modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:400}
+#chan-modal-overlay.open{display:flex}
+#chan-modal{background:#141414;border:1px solid #333;border-radius:14px;width:min(540px,94vw);max-height:80vh;overflow:hidden;display:flex;flex-direction:column}
+#chan-modal-head{padding:14px 18px;border-bottom:1px solid #333;display:flex;align-items:center;justify-content:space-between;gap:10px}
+#chan-modal-title{font-size:14px;font-weight:600}
+#chan-modal-list{list-style:none;margin:0;padding:0;overflow-y:auto;flex:1}
+#chan-modal-list li{padding:10px 18px;display:flex;align-items:center;gap:10px;border-bottom:1px solid #222;font-size:13px}
+#chan-modal-list li:last-child{border-bottom:none}
+#chan-modal-list .ch-id{color:var(--muted);font-size:11px;font-family:monospace}
+#chan-modal-list .ch-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#chan-modal-list button{background:#333;border:none;color:var(--text);border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer}
+#chan-modal-list button:hover{background:#4a1a1a}
+#chan-modal-empty{padding:30px;text-align:center;color:var(--muted)}
+
+/* ── 메인 탭바 (탐색/다운로드) ── */
+#main-tabs{max-width:1500px;margin:10px auto 0;padding:0 20px;display:flex;gap:6px;border-bottom:1px solid var(--border)}
+.main-tab{background:none;border:none;border-bottom:2px solid transparent;color:var(--muted);
+  padding:10px 18px;font-size:15px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px}
+.main-tab.active{color:var(--text);border-bottom-color:var(--btn)}
+#tab-dl-badge{background:#e5484d;color:#fff;border-radius:10px;font-size:11px;padding:1px 7px;font-weight:700}
+#tab-download{max-width:1500px;margin:16px auto;padding:0 20px;display:none}
+
+/* ── 워터마크 마스크 에디터 ── */
+#wm-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:1000;align-items:center;justify-content:center}
+#wm-modal{background:var(--surface);border:1px solid var(--border);border-radius:12px;max-width:min(92vw,1100px);width:100%}
+#wm-head{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--border)}
+#wm-tools{display:flex;gap:6px;align-items:center;margin-left:auto}
+.wm-tool{font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text);cursor:pointer}
+.wm-tool.active{outline:2px solid var(--btn)}
+#wm-stage{position:relative;display:flex;justify-content:center;background:#000;max-height:70vh;overflow:hidden}
+#wm-img{max-width:100%;max-height:70vh;display:block;user-select:none;-webkit-user-drag:none}
+#wm-canvas{position:absolute;cursor:crosshair}
+#wm-foot{display:flex;align-items:center;gap:10px;padding:10px 14px}
+#wm-save{background:var(--btn);border:none;border-radius:7px;color:#fff;padding:6px 18px;font-size:13px;font-weight:700;cursor:pointer}
+
+/* ── 다운로드 탭 작업대 ── */
+#dl-workspace{display:grid;grid-template-columns:1.2fr 1fr;gap:14px;margin-top:14px}
+@media(max-width:900px){#dl-workspace{grid-template-columns:1fr}}
+#file-list-panel{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px 12px}
+#file-list{list-style:none;margin:8px 0 0;padding:0;max-height:420px;overflow-y:auto}
+#file-list li{padding:7px 9px;border-radius:7px;cursor:pointer;font-size:13px;display:flex;justify-content:space-between;gap:8px}
+#file-list li:hover{background:var(--surface)}
+#file-list li.sel{outline:2px solid var(--btn);background:var(--surface)}
+#pp-panel{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;position:sticky;top:10px}
+.pp-opt{display:flex;align-items:center;gap:8px;font-size:14px;margin:10px 0;cursor:pointer}
+#pp-start{margin-top:12px;width:100%;padding:10px;font-size:15px;font-weight:700;cursor:pointer;
+  background:var(--btn);border:none;border-radius:8px;color:#fff}
+#pp-start:hover{background:var(--btn-h)}
+
+/* ── 다운로드 큐 ── */
+#dl-panel{
+  background:var(--surface2);border:1px solid var(--border);border-radius:10px;
+  margin-bottom:12px;max-height:260px;display:flex;flex-direction:column;
+}
+#dl-header{
+  display:flex;align-items:center;padding:8px 14px;gap:10px;cursor:pointer;
+  border-bottom:1px solid var(--border);flex-shrink:0;
+}
+#dl-header h4{font-size:13px;font-weight:700;flex:1}
+#dl-count{
+  font-size:12px;background:var(--btn);color:#fff;
+  padding:2px 8px;border-radius:10px;display:none;
+}
+#dl-toggle{font-size:18px;line-height:1;color:var(--muted)}
+#dl-body{overflow-y:auto;flex:1;padding:6px 12px}
+#dl-empty{text-align:center;color:var(--muted);font-size:13px;padding:18px}
+
+/* 잡 카드 */
+.job-card{
+  display:flex;flex-direction:column;gap:4px;
+  padding:8px 10px;border-radius:8px;background:var(--surface2);
+  margin-bottom:5px;
+}
+.job-row1{display:flex;align-items:center;gap:8px}
+.job-url{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.job-status{font-size:12px;font-weight:600;white-space:nowrap}
+.job-row2{display:flex;align-items:center;gap:8px}
+.job-bar-wrap{flex:1;height:5px;background:#333;border-radius:3px;overflow:hidden}
+.job-bar{height:100%;background:var(--btn);border-radius:3px;width:0%;transition:width .3s}
+.job-bar.indeterminate{animation:indeterminate 1.2s linear infinite;width:35%}
+@keyframes indeterminate{0%{margin-left:-35%}100%{margin-left:100%}}
+.job-info{font-size:11px;color:var(--muted);white-space:nowrap;min-width:120px;text-align:right}
+.job-cancel{font-size:11px;padding:2px 8px;border-radius:6px;border:none;
+  background:#cc4444;color:#fff;cursor:pointer;white-space:nowrap}
+.job-cancel:disabled{background:#444;color:#888;cursor:default}
+
+/* ── CF 패널 (다운로드 탭 상단 URL 직접 입력) ── */
+#cf-panel{
+  margin:0 0 16px;
+}
+#cf-panel h3{font-size:14px;font-weight:700;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+#cf-panel p.hint{font-size:12px;color:var(--muted);margin-bottom:10px}
+#cf-urls{
+  width:100%;background:var(--surface2);border:1px solid var(--border);
+  border-radius:10px;color:var(--text);padding:10px 14px;
+  font-size:13px;resize:vertical;min-height:70px;outline:none;
+}
+#cf-urls:focus{border-color:var(--btn)}
+#cf-dl-btn{
+  margin-top:8px;padding:9px 22px;border:none;border-radius:10px;
+  background:#7c3aed;color:#fff;font-size:14px;font-weight:700;cursor:pointer;
+  transition:background .2s;
+}
+#cf-dl-btn:hover{background:#6d28d9}
+
+/* ── 토스트 ── */
+#toast{
+  position:fixed;bottom:280px;left:50%;transform:translateX(-50%) translateY(10px);
+  background:#1e3a5f;border:1px solid var(--btn);color:#fff;
+  padding:9px 20px;border-radius:10px;font-size:13px;font-weight:600;
+  opacity:0;transition:all .3s;pointer-events:none;z-index:600;white-space:nowrap;
+}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ── 카드 날짜 ── */
+.card-date{font-size:11px;color:var(--muted);margin-top:-2px}
+
+/* ── 활성 필터 표시 ── */
+#active-filters{display:none;flex-wrap:wrap;gap:5px;align-items:center;padding:2px 0 0}
+.af-label{font-size:12px;color:var(--muted);margin-right:2px}
+.af-pill{
+  display:inline-flex;align-items:center;padding:3px 10px;border-radius:12px;
+  background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.3);
+  color:#7db3f7;font-size:12px;font-weight:600;
+}
+.af-sep{color:var(--muted);font-size:13px;font-weight:700;padding:0 1px}
+
+/* ── 빈 상태 ── */
+#empty{text-align:center;padding:60px 20px;color:var(--muted);font-size:15px;display:none;flex-direction:column;align-items:center;gap:12px}
+#empty .icon{font-size:48px}
+#empty-sugs{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:4px}
+.esug-chip{
+  padding:6px 14px;border-radius:20px;border:1px solid var(--border);
+  background:var(--surface2);color:var(--text);font-size:13px;cursor:pointer;
+  transition:all .2s;
+}
+.esug-chip:hover{background:var(--btn);border-color:var(--btn);color:#fff}
+
+/* ── 트렌드 키워드 맵 ── */
+#trend-section{margin-bottom:28px}
+.trend-legend{display:flex;gap:14px;margin-bottom:8px;font-size:11px;color:var(--muted)}
+.tl-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:3px;vertical-align:middle}
+.tl-dot.google{background:#5b9cf6}.tl-dot.youtube{background:#ff6060}.tl-dot.suggest{background:#a855f7}.tl-dot.signal{background:#22d3a0}
+#trend-cloud{
+  min-height:80px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;
+  padding:16px 20px;background:var(--surface);border-radius:12px;border:1px solid var(--border);
+}
+.trend-kw{
+  cursor:pointer;border-radius:5px;padding:2px 6px;
+  transition:background .15s,transform .15s;font-weight:600;line-height:1.4;
+}
+.trend-kw:hover{background:rgba(255,255,255,.09);transform:scale(1.1)}
+.trend-kw.google{color:#5b9cf6}.trend-kw.youtube{color:#ff6060}.trend-kw.suggest{color:#c084fc}.trend-kw.signal,.trend-kw.news{color:#22d3a0}
+/* 출처별 구역 분리 — 색 대신 텍스트 헤더로 실시간/Google/YouTube 구분 */
+.trend-group{flex:0 0 100%;margin-bottom:14px}
+.trend-group:last-child{margin-bottom:0}
+.trend-group-label{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.3px;color:var(--muted);margin-bottom:8px}
+.trend-group-label .cnt{font-weight:400;opacity:.55}
+.trend-group-chips{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:baseline}
+#trend-ts{font-size:11px;color:var(--muted);text-align:right;margin-top:6px}
+
+/* ── 탭 행 (트렌딩·키워드 공용) ── */
+.tab-row{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px}
+.tab-btn{
+  background:var(--surface2);border:1px solid var(--border);border-radius:6px;
+  color:var(--muted);padding:4px 12px;font-size:12px;font-weight:600;
+  cursor:pointer;transition:all .15s;white-space:nowrap;
+}
+.tab-btn.active{background:#ff0000;border-color:#ff0000;color:#fff}
+.tab-btn.active.kw{background:#7c3aed;border-color:#7c3aed}
+.tab-btn:hover:not(.active){border-color:var(--muted)}
+.section-hdr{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.section-hdr h3{font-size:13px;color:var(--muted);font-weight:600;letter-spacing:.5px;text-transform:uppercase;margin:0}
+.section-hdr::after{content:'';flex:1;height:1px;background:var(--border)}
+</style>
+<!-- hls.js: Chrome/Firefox에서 HLS(m3u8) 스트림 재생 지원 (네이버클립 등) -->
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
+</head>
+<body>
+
+<!-- ── 헤더 ─────────────────────────────────────────────────────────────── -->
+<header>
+  <div class="header-inner">
+    <div class="brand" id="brand-home" style="cursor:pointer" title="홈으로">🎬 영상 <span>탐색기</span> · 다운로더</div>
+
+    <div class="search-row">
+      <select class="flt" id="searchMode" title="검색 모드" style="min-width:110px">
+        <option value="keyword" selected>🔍 키워드</option>
+        <option value="channel">📺 채널</option>
+        <option value="url">🔗 URL</option>
+        <option value="favorites">⭐ 즐겨찾기</option>
+      </select>
+      <div class="search-wrap">
+        <input class="search-box" id="q" placeholder="키워드 검색 (한국어 · English · 中文)" autocomplete="off">
+        <div id="suggest-drop"></div>
+      </div>
+      <button class="btn-search" id="btnSearch">검색</button>
+      <select class="flt" id="cntSel">
+        <option value="10">10개</option>
+        <option value="20" selected>20개</option>
+        <option value="30">30개</option>
+        <option value="50">50개</option>
+      </select>
+    </div>
+
+    <div class="filter-row">
+      <div class="chip yt on" data-p="youtube">▶ YouTube</div>
+      <div class="chip rd on" data-p="reddit">● Reddit</div>
+      <div class="chip tt on" data-p="tiktok">♪ TikTok</div>
+      <div class="chip nv" data-p="naver" title="네이버클립 (한국 숏폼, 옵트인)">🟢 네이버클립</div>
+      <div class="chip dy" data-p="douyin" title="더우인 (중국어 검색에 적합)">🎵 抖音</div>
+      <div class="chip xhs" data-p="xiaohongshu" title="샤오홍슈 (best-effort, 빈 결과 가능)">📕 小红书</div>
+
+      <select class="flt" id="sortSel" title="정렬">
+        <option value="relevance">관련도순</option>
+        <option value="views_desc">조회수 높은순</option>
+        <option value="views_asc">조회수 낮은순</option>
+        <option value="date_desc" selected>최신순</option>
+        <option value="date_asc">오래된순</option>
+        <option value="rating">평점 높은순</option>
+        <option value="rating_asc">평점 낮은순</option>
+      </select>
+      <select class="flt" id="periodSel" title="기간">
+        <option value="any">기간 전체</option>
+        <option value="hour">1시간 이내</option>
+        <option value="today">오늘</option>
+        <option value="week">이번 주</option>
+        <option value="month">이번 달</option>
+        <option value="year">올해</option>
+      </select>
+      <select class="flt" id="durSel" title="길이">
+        <option value="any">길이 전체</option>
+        <option value="short">짧음 (&lt;4분)</option>
+        <option value="medium">중간 (4~20분)</option>
+        <option value="long">긺 (&gt;20분)</option>
+      </select>
+
+      <div class="lang-toggle" title="검색 언어">
+        <button class="lang-btn active" data-l="auto">자동</button>
+        <button class="lang-btn" data-l="ko">KO</button>
+        <button class="lang-btn" data-l="en">EN</button>
+        <button class="lang-btn" data-l="zh">ZH</button>
+      </div>
+
+      <div class="tr-toggle" title="체크된 언어로도 번역해서 함께 검색">
+        <span class="tr-label">번역 검색</span>
+        <button class="tr-btn" data-tr="zh">中</button>
+        <button class="tr-btn" data-tr="ja">日</button>
+        <button class="tr-btn" data-tr="en">英</button>
+        <button class="tr-btn" data-tr="skip_ko" title="한국어 원문은 검색에서 제외 (번역 결과만 사용)">원문 제외</button>
+      </div>
+    </div>
+    <!-- 활성 필터 AND 조합 표시 -->
+    <div id="active-filters"></div>
+  </div>
+</header>
+
+<!-- ── 메인 탭바 ──────────────────────────────────────────────────────────── -->
+<nav id="main-tabs">
+  <button class="main-tab active" data-tab="explore">🔍 탐색</button>
+  <button class="main-tab" data-tab="download">📥 다운로드 <span id="tab-dl-badge" style="display:none">0</span></button>
+</nav>
+
+<!-- 채널 차단/즐겨찾기 칩 -->
+<div id="chip-bar">
+  <span class="chan-chip blocked" id="chip-blocked" onclick="openChannelModal('blocked')">🚫 차단 0</span>
+  <span class="chan-chip fav"     id="chip-favorites" onclick="openChannelModal('favorites')">⭐ 즐겨찾기 0</span>
+</div>
+
+<!-- 채널 관리 모달 -->
+<div id="chan-modal-overlay" onclick="closeChannelModal(event)">
+  <div id="chan-modal" onclick="event.stopPropagation()">
+    <div id="chan-modal-head">
+      <div id="chan-modal-title">채널</div>
+      <button id="modal-close" onclick="closeChannelModal()">✕ 닫기</button>
+    </div>
+    <ul id="chan-modal-list"></ul>
+  </div>
+</div>
+
+<!-- ── 자막/트랜스크립트 모달 ────────────────────────────────────────────── -->
+<div id="tr-overlay" onclick="if(event.target===this)closeTrModal()">
+  <div id="tr-modal" onclick="event.stopPropagation()">
+    <div id="tr-header">
+      <span id="tr-title">스크립트 추출</span>
+      <button id="tr-close" onclick="closeTrModal()">✕</button>
+    </div>
+    <div id="tr-controls">
+      <span style="font-size:12px;color:var(--muted)">저장 언어</span>
+      <select id="tr-lang-sel" title="저장(다운로드) 시 번역할 언어">
+        <option value="ko">한국어</option>
+        <option value="en">English</option>
+        <option value="zh-Hans">中文 (간체)</option>
+        <option value="ja">日本語</option>
+        <option value="zh">中文</option>
+      </select>
+      <button id="tr-extract-btn" style="display:none">다시 시도</button>
+      <div id="tr-view-wrap" style="display:none;margin-left:auto;gap:6px">
+        <div id="tr-dl-row">
+          <button class="tr-dl-btn" id="tr-dl-txt" disabled>TXT 저장</button>
+          <button class="tr-dl-btn" id="tr-dl-vtt" disabled>VTT 저장</button>
+          <button class="tr-dl-btn" id="tr-dl-srt" disabled>SRT 저장</button>
+        </div>
+      </div>
+    </div>
+    <div id="tr-status"><div class="tr-spinner"></div><span id="tr-status-text">추출 중...</span></div>
+    <div id="tr-body"></div>
+    <div id="tr-fulltext"></div>
+    <div id="tr-meta"></div>
+  </div>
+</div>
+
+<div id="status-bar" style="max-width:1500px;margin:10px auto 0;padding:0 20px;font-size:13px;color:var(--muted);display:none;align-items:center;gap:10px">
+  <div class="spinner"></div><span id="status-text">검색 중...</span>
+</div>
+
+<!-- ── 메인 ─────────────────────────────────────────────────────────────── -->
+<main>
+
+  <!-- 홈 — 즐겨찾기 채널 최근 3일 신영상 (초기 로드 + brand-home 클릭 시 표시) -->
+  <div id="home-fav-section" style="display:none;margin-bottom:24px"></div>
+
+  <!-- 빈 상태 -->
+  <div id="empty" style="display:flex">
+    <div class="icon">🔍</div>
+    <div id="empty-msg">키워드를 입력하거나 카테고리를 선택하세요</div>
+    <div style="font-size:13px">YouTube · Reddit · TikTok 영상을 한 번에 탐색</div>
+    <div id="empty-sugs" style="display:none"></div>
+  </div>
+
+  <!-- 💡 카테고리 칩 -->
+  <div id="cat-section">
+    <h3>💡 카테고리</h3>
+    <div class="cat-chips" id="catChips"></div>
+  </div>
+
+  <!-- 📊 트렌드 키워드 섹션 -->
+  <div id="trend-section">
+    <!-- 헤더 -->
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+      <span style="font-size:13px;color:var(--muted);font-weight:600;letter-spacing:.5px;text-transform:uppercase;white-space:nowrap">📊 트렌드 키워드</span>
+      <div style="flex:1;height:1px;background:var(--border)"></div>
+      <button id="btn-trend-refresh" style="background:none;border:1px solid var(--border);border-radius:6px;color:var(--muted);padding:4px 9px;font-size:13px;cursor:pointer;transition:all .2s" title="새로고침">↺</button>
+    </div>
+    <!-- 카테고리 탭 -->
+    <div class="tab-row" id="trend-kw-tabs">
+      <button class="tab-btn kw active" data-kwcat="전체">전체</button>
+      <button class="tab-btn kw" data-kwcat="연예">🎭 연예</button>
+      <button class="tab-btn kw" data-kwcat="예능">📺 예능</button>
+      <button class="tab-btn kw" data-kwcat="코미디">🤣 코미디</button>
+      <button class="tab-btn kw" data-kwcat="축구">⚽ 축구</button>
+      <button class="tab-btn kw" data-kwcat="야구">⚾ 야구</button>
+      <button class="tab-btn kw" data-kwcat="정치">🏛️ 정치</button>
+      <button class="tab-btn kw" data-kwcat="경제">💹 경제</button>
+      <button class="tab-btn kw" data-kwcat="주식">📈 주식</button>
+      <button class="tab-btn kw" data-kwcat="시사">📰 시사</button>
+      <button class="tab-btn kw" data-kwcat="사건사고">🚨 사건사고</button>
+      <button class="tab-btn kw" data-kwcat="급상승">🚀 급상승</button>
+    </div>
+    <!-- 기간 탭 -->
+    <div class="tab-row" id="trend-period-tabs">
+      <button class="tab-btn pe active" data-period="today">📅 24시간</button>
+      <button class="tab-btn pe" data-period="week">📆 일주일</button>
+      <button class="tab-btn pe" data-period="month">🗓️ 한달</button>
+    </div>
+    <div class="trend-legend">
+      <span style="margin-left:auto;font-size:10px">키워드 클릭하면 검색</span>
+    </div>
+    <div id="trend-cloud"></div>
+    <div id="trend-ts"></div>
+  </div>
+
+  <!-- 🔥 Hot YouTube 트렌딩 섹션 -->
+  <div id="trending-section">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+      <span style="font-size:13px;color:var(--muted);font-weight:600;letter-spacing:.5px;text-transform:uppercase;white-space:nowrap">🔥 Hot YouTube 트렌딩</span>
+      <div style="flex:1;height:1px;background:var(--border)"></div>
+    </div>
+    <!-- 국가 탭 -->
+    <div class="tab-row" id="trend-geo-tabs">
+      <button class="tab-btn active" data-geo="KR">🇰🇷 한국</button>
+      <button class="tab-btn" data-geo="US">🇺🇸 미국</button>
+      <button class="tab-btn" data-geo="JP">🇯🇵 일본</button>
+      <button class="tab-btn" data-geo="DE">🇩🇪 독일</button>
+      <button class="tab-btn" data-geo="ES">🇪🇸 스페인</button>
+      <button class="tab-btn" data-geo="BR">🇧🇷 브라질</button>
+    </div>
+    <!-- 컨텐츠 카테고리 탭 -->
+    <div class="tab-row" id="trend-cat-tabs">
+      <button class="tab-btn active" data-cat="전체">전체</button>
+      <button class="tab-btn" data-cat="음악">🎵 음악</button>
+      <button class="tab-btn" data-cat="영화">🎬 영화</button>
+      <button class="tab-btn" data-cat="예능">📺 예능</button>
+      <button class="tab-btn" data-cat="코미디">😂 코미디</button>
+      <button class="tab-btn" data-cat="게임">🎮 게임</button>
+      <button class="tab-btn" data-cat="스포츠">⚽ 스포츠</button>
+      <button class="tab-btn" data-cat="뉴스">📰 뉴스</button>
+    </div>
+    <!-- 기간 탭 -->
+    <div class="tab-row" id="trend-vidperiod-tabs">
+      <button class="tab-btn active" data-vidperiod="today">🔥 최신</button>
+      <button class="tab-btn" data-vidperiod="week">📆 일주일</button>
+      <button class="tab-btn" data-vidperiod="month">🗓️ 한달</button>
+    </div>
+    <div class="grid" id="trending-grid"></div>
+  </div>
+
+  <!-- 연관 검색어 -->
+  <div id="rel-section" style="display:none">
+    <div id="chan-block" style="display:none;margin-bottom:10px">
+      <div class="rel-label">🔥 핫한 채널</div>
+      <div class="rel-chips" id="chan-chips"></div>
+    </div>
+    <div class="rel-label">연관 검색어</div>
+    <div class="rel-chips" id="rel-chips"></div>
+  </div>
+
+  <!-- 검색 결과 -->
+  <div id="results-wrap"></div>
+
+</main>
+
+<!-- ── 📥 다운로드 탭 ─────────────────────────────────────────────────────── -->
+<section id="tab-download">
+
+  <!-- 상단: URL 직접 입력 (CF 우회 포함) -->
+  <div id="cf-panel">
+    <h3>⬇ URL 직접 다운로드</h3>
+    <p class="hint">검색에 안 잡히는 사이트(성인 사이트, 사설 호스팅, Cloudflare 보호 등)도 URL을 직접 입력하면 받을 수 있습니다.</p>
+    <textarea id="cf-urls" placeholder="https://...&#10;여러 줄 가능"></textarea>
+    <div style="display:flex;align-items:center;gap:12px;margin-top:8px;flex-wrap:wrap">
+      <button id="cf-dl-btn">⬇ 다운로드 (CF 우회 모드)</button>
+      <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text);cursor:pointer">
+        <input type="checkbox" id="cf-script-chk"> 📝 스크립트도 추출
+      </label>
+      <select id="cf-script-lang" title="스크립트 저장 언어"
+        style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:6px 10px;font-size:13px;outline:none">
+        <option value="ko">한국어</option>
+        <option value="en">English</option>
+      </select>
+      <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text);cursor:pointer" title="threads/instagram 피드의 비슷한 영상까지 잡힐 수 있습니다 (테스트)">
+        <input type="checkbox" id="cf-loose-capture"> 🧪 비슷한/피드 영상도 추출(테스트)
+      </label>
+    </div>
+    <p class="hint" id="cf-script-hint" style="margin-top:6px;display:none">스크립트는 영상과 함께 downloads 폴더에 .txt / .srt 로 저장됩니다 (선택 언어로 번역).</p>
+    <p class="hint" style="margin-top:4px">기본은 대상 게시물의 영상만 받습니다. 위 테스트 옵션을 켜면 threads/instagram 페이지의 다른(비슷한) 영상이 받아질 수 있습니다.</p>
+  </div>
+
+  <!-- 작업대: 좌(큐+파일) / 우(후처리 옵션) -->
+  <div id="dl-workspace">
+    <div id="dl-left">
+      <!-- 진행 중 큐 -->
+      <div id="dl-panel">
+        <div id="dl-header">
+          <h4>📥 다운로드 큐</h4>
+          <span id="dl-count">0</span>
+          <span id="dl-toggle">▲</span>
+        </div>
+        <div id="dl-body">
+          <div id="dl-empty">다운로드 항목이 없습니다</div>
+        </div>
+      </div>
+      <!-- 완료 파일 목록 -->
+      <div id="file-list-panel">
+        <div style="display:flex;align-items:center;gap:8px">
+          <h4 style="margin:0;font-size:13px;font-weight:700">📂 다운로드된 파일</h4>
+          <button id="file-refresh" title="새로고침" style="background:none;border:1px solid var(--border);border-radius:6px;color:var(--muted);padding:3px 9px;font-size:13px;cursor:pointer">↺</button>
+        </div>
+        <ul id="file-list"></ul>
+      </div>
+    </div>
+
+    <div id="dl-right">
+      <div id="pp-panel">
+        <h4 id="pp-title" style="margin:0 0 4px;font-size:14px">후처리 — 파일을 선택하세요</h4>
+        <p class="hint" style="font-size:11px;color:var(--muted);margin:0 0 6px">
+          <b>본인이 권리를 가진 콘텐츠에만 사용하세요.</b> 원본은 보존되고 새 파일이 생성됩니다.</p>
+        <div id="pp-options" style="opacity:.4;pointer-events:none">
+          <label class="pp-opt"><input type="checkbox" id="pp-wm"> 🧽 워터마크 제거
+            <button id="pp-wm-edit" style="font-size:12px;padding:3px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer">영역 지정...</button>
+            <span id="pp-wm-count" style="font-size:12px;color:var(--muted)"></span></label>
+          <label class="pp-opt"><input type="checkbox" id="pp-aiup"> 🤖 AI 4K 업스케일 (Real-ESRGAN ×4 · 느림·용량 큼)</label>
+          <label class="pp-opt"><input type="checkbox" id="pp-re"> 🎞 재인코딩 (코덱·해상도·비트레이트)</label>
+          <div id="re-settings" style="display:none;margin-top:10px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;
+               grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px 14px">
+            <label style="font-size:12px;color:var(--muted)">비디오 코덱
+              <select id="re-vcodec" style="width:100%;margin-top:3px;background:var(--surface);border:1px solid var(--border);border-radius:7px;color:var(--text);padding:6px 8px;font-size:13px">
+                <option value="hevc">HEVC (H.265)</option><option value="h264">H.264</option></select></label>
+            <label style="font-size:12px;color:var(--muted)">너비(px)
+              <input id="re-w" type="number" value="2160" style="width:100%;margin-top:3px;background:var(--surface);border:1px solid var(--border);border-radius:7px;color:var(--text);padding:6px 8px;font-size:13px"></label>
+            <label style="font-size:12px;color:var(--muted)">높이(px)
+              <input id="re-h" type="number" value="3840" style="width:100%;margin-top:3px;background:var(--surface);border:1px solid var(--border);border-radius:7px;color:var(--text);padding:6px 8px;font-size:13px"></label>
+            <label style="font-size:12px;color:var(--muted)" title="중간 업스케일 해상도. 리샘플로 픽셀 재생성. 비우면 생략(WxH)">업스케일 리샘플
+              <input id="re-upscale" type="text" value="" placeholder="예: 2160x3840 (비우면 생략)" style="width:100%;margin-top:3px;background:var(--surface);border:1px solid var(--border);border-radius:7px;color:var(--text);padding:6px 8px;font-size:13px"></label>
+            <label style="font-size:12px;color:var(--muted)">비디오 비트레이트
+              <input id="re-vbr" type="text" value="40M" style="width:100%;margin-top:3px;background:var(--surface);border:1px solid var(--border);border-radius:7px;color:var(--text);padding:6px 8px;font-size:13px"></label>
+            <label style="font-size:12px;color:var(--muted)" title="0 = 원본 유지">fps (0=유지)
+              <input id="re-fps" type="number" value="0" style="width:100%;margin-top:3px;background:var(--surface);border:1px solid var(--border);border-radius:7px;color:var(--text);padding:6px 8px;font-size:13px"></label>
+            <label style="font-size:12px;color:var(--muted)">오디오 코덱
+              <select id="re-acodec" style="width:100%;margin-top:3px;background:var(--surface);border:1px solid var(--border);border-radius:7px;color:var(--text);padding:6px 8px;font-size:13px">
+                <option value="aac">AAC</option><option value="libopus">Opus</option></select></label>
+            <label style="font-size:12px;color:var(--muted)">오디오 비트레이트
+              <input id="re-abr" type="text" value="188k" style="width:100%;margin-top:3px;background:var(--surface);border:1px solid var(--border);border-radius:7px;color:var(--text);padding:6px 8px;font-size:13px"></label>
+            <label style="font-size:12px;color:var(--muted)">샘플레이트(Hz)
+              <input id="re-asr" type="number" value="44100" style="width:100%;margin-top:3px;background:var(--surface);border:1px solid var(--border);border-radius:7px;color:var(--text);padding:6px 8px;font-size:13px"></label>
+            <label style="grid-column:1/-1;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text);cursor:pointer">
+              <input type="checkbox" id="re-hflip"> ↔️ 좌우반전</label>
+            <label style="grid-column:1/-1;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text);cursor:pointer">
+              <input type="checkbox" id="re-sharpen"> ✨ 선명도 향상 (언샤프 마스크)</label>
+            <label style="grid-column:1/-1;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text);cursor:pointer">
+              <input type="checkbox" id="re-dsp"> 🎧 오디오 노이즈 제거 (명료도 향상)</label>
+          </div>
+          <button id="pp-start">⚡ 처리 시작</button>
+          <p class="hint" style="font-size:11px;color:var(--muted);margin-top:6px">실행 순서: 워터마크 제거 → AI 업스케일 → 재인코딩</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 워터마크 마스크 에디터 ───────────────────────────────────────────────── -->
+<div id="wm-overlay" onclick="if(event.target===this)closeWmEditor()">
+  <div id="wm-modal" onclick="event.stopPropagation()">
+    <div id="wm-head">
+      <span style="font-weight:700;font-size:14px">🧽 워터마크 영역 지정</span>
+      <div id="wm-tools">
+        <button id="wm-tool-rect" class="wm-tool active">⬛ 사각형</button>
+        <button id="wm-tool-brush" class="wm-tool">🖌 브러시</button>
+        <input type="range" id="wm-brush-size" min="8" max="80" value="28" title="브러시 크기" style="width:90px">
+        <button id="wm-clear" class="wm-tool">전체 지우기</button>
+      </div>
+      <button onclick="closeWmEditor()" style="background:none;border:none;color:var(--muted);font-size:16px;cursor:pointer">✕</button>
+    </div>
+    <div id="wm-stage">
+      <img id="wm-img">
+      <canvas id="wm-canvas"></canvas>
+    </div>
+    <div id="wm-foot">
+      <input type="range" id="wm-seek" min="0" max="100" value="0" step="0.1" style="flex:1">
+      <span id="wm-time" style="font-size:12px;color:var(--muted);min-width:42px">0.0s</span>
+      <span id="wm-rect-list" style="font-size:12px;color:var(--muted)"></span>
+      <button id="wm-save">확인</button>
+    </div>
+    <p class="hint" style="margin:0 14px 12px;font-size:11px;color:var(--muted)">마스크는 영상 <b>전체 구간</b>에 적용됩니다. 워터마크 위치가 중간에 바뀌면(예: TikTok) 두 위치 모두 영역을 그려주세요. 슬라이더는 잘 보이는 프레임을 찾는 용도입니다. 사각형은 더블클릭으로 삭제.</p>
+  </div>
+</div>
+
+<!-- ── 토스트 ──────────────────────────────────────────────────────────────── -->
+<div id="toast"></div>
+
+<!-- ── 모달 ──────────────────────────────────────────────────────────────── -->
+<div id="modal-overlay">
+  <div id="modal-box">
+    <div id="modal-player"><div class="modal-spinner"></div></div>
+    <div id="modal-info">
+      <div id="modal-title"></div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button id="modal-script-btn" onclick="openTrModalFromPlayer()" title="자막/스크립트 추출">📝 스크립트</button>
+        <button id="modal-copy-url" onclick="copyModalUrl()" title="이 영상 URL을 클립보드에 복사" style="background:none;border:1px solid #444;color:var(--text);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:12px;white-space:nowrap">📋 URL 복사</button>
+        <a id="modal-orig" href="#" target="_blank" style="color:var(--muted);font-size:12px;text-decoration:none">원본 ↗</a>
+        <button id="modal-close" onclick="closeModal()">✕ 닫기</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── 스크립트 ────────────────────────────────────────────────────────────── -->
+<script>
+// ── 상수 ────────────────────────────────────────────────────────────────────
+const PLATFORM_INFO = {
+  youtube:     {label:'YouTube', cls:'yt', placeholder:'🎬'},
+  reddit:      {label:'Reddit',  cls:'rd', placeholder:'🤙'},
+  tiktok:      {label:'TikTok',  cls:'tt', placeholder:'♪'},
+  douyin:      {label:'抖音',     cls:'tt', placeholder:'🎵'},
+  xiaohongshu: {label:'小红书',   cls:'rd', placeholder:'📕'},
+  naver:       {label:'네이버클립', cls:'nv', placeholder:'🟢'},
+};
+
+// 클라이언트 정렬 함수 맵 (서버 sp 정렬 후 추가 재정렬)
+const CLIENT_SORT = {
+  views_desc: (a,b)=>(b.views||0)-(a.views||0),
+  views_asc:  (a,b)=>(a.views||0)-(b.views||0),
+  date_desc:  (a,b)=>(b.upload_date||'').localeCompare(a.upload_date||''),
+  date_asc:   (a,b)=>(a.upload_date||'').localeCompare(b.upload_date||''),
+  rating_asc: (a,b)=>(a.views||0)-(b.views||0),
+};
+
+// 카테고리는 '큰 키워드'로만 검색한다. 검색 후 연관검색어(rel-section)는:
+//  · trendCat 매핑이 있으면 → 그 분야 실시간 트렌드 키워드(/trends/keywords)
+//  · 없으면 → YouTube 자동완성(ds=yt) 폴백
+// trendCat 값은 백엔드 _CATEGORY_QUERIES 키(연예/예능/코미디/축구/야구/정치/경제/주식/급상승)와
+// 정확히 일치해야 한다. 일치하지 않으면 백엔드가 빈 결과를 반환 → 자동완성으로 폴백한다.
+// 중국어 카테고리(중식·中文)는 한국 트렌드 부적합 → trendCat 없이 자동완성 폴백.
+const CATEGORIES = [
+  {label:'🍳 요리',  query:'요리'},
+  {label:'💪 운동',  query:'운동'},
+  {label:'🎮 게임',  query:'게임'},
+  {label:'🎭 예능',  query:'예능',  trendCat:'예능'},
+  {label:'🤣 코미디', query:'코미디', trendCat:'코미디'},
+  {label:'⚽ 축구',  query:'축구',  trendCat:'축구'},
+  {label:'⚾ 야구',  query:'야구',  trendCat:'야구'},
+  {label:'🏀 농구',  query:'농구'},
+  {label:'🏛️ 정치',  query:'정치',  trendCat:'정치'},
+  {label:'💹 경제',  query:'경제',  trendCat:'경제'},
+  {label:'📈 주식',  query:'주식',  trendCat:'주식'},
+  {label:'✈️ 여행',  query:'여행'},
+  {label:'📰 뉴스',  query:'뉴스',  trendCat:'급상승'},
+  {label:'🎵 음악',  query:'음악',  trendCat:'연예'},
+  {label:'💻 IT',    query:'IT'},
+  {label:'🐶 동물',  query:'동물'},
+  {label:'🍜 중식',  query:'美食'},
+  {label:'🀄 中文',  query:'中文'},
+];
+// 카테고리 클릭이 세팅하는 1회성 트렌드 카테고리 — doSearch가 캡처 후 즉시 리셋.
+let _pendingTrendCat = null;
+
+// ── 유틸 ────────────────────────────────────────────────────────────────────
+function fmtDate(d){
+  if(!d) return '';
+  try{
+    const y=parseInt(d.slice(0,4)), mo=parseInt(d.slice(4,6))-1, day=parseInt(d.slice(6,8));
+    const date=new Date(y,mo,day);
+    const now=new Date(); now.setHours(0,0,0,0);
+    const diff=Math.floor((now-date)/86400000);
+    if(diff<0) return '';
+    if(diff<=7) return `${y}-${String(mo+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+    if(diff<=14) return '1주 전';
+    if(diff<=21) return '2주 전';
+    if(diff<=28) return '3주 전';
+    if(diff<=35) return '4주 전';
+    const months=Math.round(diff/30);
+    if(months<12) return `${months}달 전`;
+    return `${Math.round(diff/365)}년 전`;
+  }catch(_){return '';}
+}
+function fmtDur(s){
+  if(!s) return '';
+  const h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sec=s%60;
+  if(h) return `${h}:${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+  return `${m}:${String(sec).padStart(2,'0')}`;
+}
+function fmtNum(n){
+  if(!n&&n!==0) return '';
+  if(n>=1e9) return (n/1e9).toFixed(1)+'B';
+  if(n>=1e6) return (n/1e6).toFixed(1)+'M';
+  if(n>=1e3) return (n/1e3).toFixed(1)+'K';
+  return String(n);
+}
+function showToast(msg,ms=2500){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),ms);
+}
+function setStatus(txt,show=true){
+  const bar=document.getElementById('status-bar');
+  bar.style.display=show?'flex':'none';
+  document.getElementById('status-text').textContent=txt;
+}
+
+// ── 언어 토글 ────────────────────────────────────────────────────────────────
+let activeLang='auto';
+document.querySelectorAll('.lang-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.lang-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    activeLang=btn.dataset.l;
+    // ZH 선택 시 중화권 플랫폼(TikTok·더우인·샤오홍슈) 자동 활성
+    if(activeLang==='zh') _enableZhPlatforms();
+  });
+});
+
+// ── 플랫폼 토글 ──────────────────────────────────────────────────────────────
+let activePlatforms=new Set(['youtube','reddit','tiktok']);
+// 더우인·샤오홍슈는 기본 OFF (옵트인) — 봇 감지·빈 결과 위험을 평소엔 회피
+function _enableZhPlatforms(){
+  [['tt','tiktok'],['dy','douyin'],['xhs','xiaohongshu']].forEach(([cls,p])=>{
+    const c=document.querySelector('.chip.'+cls);
+    if(c&&!c.classList.contains('on')){ c.classList.add('on'); activePlatforms.add(p); }
+  });
+  // 중화권 플랫폼 활성화 시 中 번역도 자동 체크 (사용자가 끌 수 있음)
+  _enableTrLang('zh');
+}
+
+// ── 번역 토글 (中/日/英 + skip_ko) ──────────────────────────────────────────
+// 규칙:
+//   - skip_ko 켜려면 中/日/英 중 하나는 켜져있어야 함 (강제). 없으면 alert + 무시.
+//   - 中/日/英 마지막 하나를 끄면 skip_ko 자동 해제 (의미 없어지므로).
+const activeTranslate=new Set();
+const _TR_LANGS=['zh','ja','en'];
+document.querySelectorAll('.tr-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    const t=btn.dataset.tr;
+    const turningOn = !activeTranslate.has(t);
+
+    // skip_ko 켜기 시도 → 번역 언어 하나 이상 있어야
+    if(t==='skip_ko' && turningOn){
+      const hasAny = _TR_LANGS.some(x=>activeTranslate.has(x));
+      if(!hasAny){
+        if(typeof showToast==='function') showToast('⚠️ 번역 언어(中/日/英) 하나는 먼저 선택하세요');
+        else alert('번역 언어(中/日/英) 하나는 먼저 선택하세요');
+        return;
+      }
+    }
+
+    // 토글 적용
+    if(activeTranslate.has(t)){ activeTranslate.delete(t); btn.classList.remove('on'); }
+    else { activeTranslate.add(t); btn.classList.add('on'); }
+
+    // 中/日/英 마지막 하나를 끄는 경우 → skip_ko 자동 해제
+    if(_TR_LANGS.includes(t) && !turningOn){
+      const remaining = _TR_LANGS.filter(x=>activeTranslate.has(x));
+      if(remaining.length===0 && activeTranslate.has('skip_ko')){
+        activeTranslate.delete('skip_ko');
+        const skBtn = document.querySelector('.tr-btn[data-tr="skip_ko"]');
+        if(skBtn) skBtn.classList.remove('on');
+      }
+    }
+  });
+});
+function _enableTrLang(t){
+  const b=document.querySelector('.tr-btn[data-tr="'+t+'"]');
+  if(b&&!b.classList.contains('on')){ b.classList.add('on'); activeTranslate.add(t); }
+}
+document.querySelectorAll('.chip[data-p]').forEach(chip=>{
+  chip.addEventListener('click',()=>{
+    const p=chip.dataset.p;
+    if(activePlatforms.has(p)){
+      if(activePlatforms.size===1) return;
+      activePlatforms.delete(p);chip.classList.remove('on');
+    } else {
+      activePlatforms.add(p);chip.classList.add('on');
+      // 중화권 플랫폼을 직접 켤 때도 中 번역 자동 체크
+      if(p==='douyin'||p==='xiaohongshu') _enableTrLang('zh');
+    }
+  });
+});
+
+// ── 카테고리 칩 ──────────────────────────────────────────────────────────────
+const catChips=document.getElementById('catChips');
+CATEGORIES.forEach(cat=>{
+  const c=document.createElement('div');
+  c.className='cat-chip';c.textContent=cat.label;
+  c.addEventListener('click',()=>{
+    document.getElementById('q').value=cat.query;
+    _pendingTrendCat = cat.trendCat || null;  // 이 검색에 한해 분야 트렌드 추천
+    // 중국어 쿼리면 ZH 자동 선택
+    if(/[一-鿿]/.test(cat.query)){
+      document.querySelectorAll('.lang-btn').forEach(b=>b.classList.remove('active'));
+      document.querySelector('.lang-btn[data-l="zh"]').classList.add('active');
+      activeLang='zh';
+      _enableZhPlatforms();
+    }
+    doSearch();
+  });
+  catChips.appendChild(c);
+});
+
+// ── 트렌딩 상태 ──────────────────────────────────────────────────────────────
+let _trendGeo='KR';
+let _trendCat='전체';
+let _trendKwCat='전체';
+let _trendPeriod='today';
+let _trendVidPeriod='today';
+
+// 국가 탭 핸들러
+document.querySelectorAll('#trend-geo-tabs .tab-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('#trend-geo-tabs .tab-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    _trendGeo=btn.dataset.geo;
+    loadTrending();
+  });
+});
+
+// 컨텐츠 카테고리 탭 핸들러
+document.querySelectorAll('#trend-cat-tabs .tab-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('#trend-cat-tabs .tab-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    _trendCat=btn.dataset.cat;
+    loadTrending();
+  });
+});
+
+// 키워드 카테고리 탭 핸들러
+document.querySelectorAll('#trend-kw-tabs .tab-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('#trend-kw-tabs .tab-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    _trendKwCat=btn.dataset.kwcat;
+    loadTrendMap();
+  });
+});
+
+// 기간(오늘/일주일/한달) 탭 핸들러 — 트렌드 키워드용
+document.querySelectorAll('#trend-period-tabs .tab-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('#trend-period-tabs .tab-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    _trendPeriod=btn.dataset.period;
+    loadTrendMap();
+  });
+});
+
+// 기간(오늘/일주일/한달) 탭 핸들러 — Hot YouTube 트렌딩용
+document.querySelectorAll('#trend-vidperiod-tabs .tab-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('#trend-vidperiod-tabs .tab-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    _trendVidPeriod=btn.dataset.vidperiod;
+    loadTrending();
+  });
+});
+
+async function loadTrending(){
+  const grid=document.getElementById('trending-grid');
+  grid.innerHTML='';
+  for(let i=0;i<6;i++){
+    const sk=document.createElement('div');
+    sk.className='card skeleton';sk.style.cssText='height:260px';
+    grid.appendChild(sk);
+  }
+  try{
+    const qs=new URLSearchParams({category:_trendCat,count:12,geo:_trendGeo,period:_trendVidPeriod});
+    const r=await fetch(`/trending?${qs}`);
+    const data=await r.json();
+    grid.innerHTML='';
+    (data.results||[]).slice(0,12).forEach(item=>grid.appendChild(makeCard(item)));
+    if(!data.results?.length) grid.innerHTML='<p style="color:var(--muted);font-size:13px">해당 기간에 트렌딩 결과가 없습니다 — 기간을 늘려보세요</p>';
+  } catch(_){
+    grid.innerHTML='<p style="color:var(--muted);font-size:13px">트렌딩 로드 실패</p>';
+  }
+}
+
+// ── 자동완성 ─────────────────────────────────────────────────────────────────
+const qInput=document.getElementById('q');
+const sugDrop=document.getElementById('suggest-drop');
+let sugTimer;
+
+qInput.addEventListener('input',()=>{
+  clearTimeout(sugTimer);
+  const v=qInput.value.trim();
+  if(!v){sugDrop.style.display='none';return;}
+  sugTimer=setTimeout(async()=>{
+    try{
+      const r=await fetch(`/suggest?q=${encodeURIComponent(v)}`);
+      const data=await r.json();
+      const sugs=(data.suggestions||[]).filter(s=>s.toLowerCase()!==v.toLowerCase());
+      if(!sugs.length){sugDrop.style.display='none';return;}
+      sugDrop.innerHTML=sugs.map(s=>`<div class="sug-item">${s}</div>`).join('');
+      sugDrop.style.display='block';
+      sugDrop.querySelectorAll('.sug-item').forEach(el=>{
+        el.addEventListener('click',()=>{
+          qInput.value=el.textContent;
+          sugDrop.style.display='none';
+          doSearch();
+        });
+      });
+    } catch(_){ sugDrop.style.display='none'; }
+  },300);
+});
+document.addEventListener('click',e=>{
+  if(!e.target.closest('.search-wrap')) sugDrop.style.display='none';
+});
+
+// ── 모달 ─────────────────────────────────────────────────────────────────────
+// 플레이어가 열릴 때 현재 영상 메타를 저장한다.
+// openTrModalFromPlayer() 가 이 값을 읽어 tr-modal 을 열기 때문에
+// openModal() 호출 시 항상 갱신해야 한다.
+let _modalCurrentItem = { url: '', title: '', platform: '' };
+
+function openTrModalFromPlayer(){
+  const { url, title, platform } = _modalCurrentItem;
+  if(!url){ showToast('⚠️ 열린 영상이 없습니다'); return; }
+  // tr-modal 을 열기 전 player-modal 을 닫지 않는다.
+  // 두 모달의 z-index: tr-overlay=500, modal-overlay=500 이므로
+  // tr-overlay 를 600 으로 올려 플레이어 위에 쌓이게 한다.
+  openTrModal(url, title, platform);
+}
+
+function ytVideoId(url){
+  try{
+    const u=new URL(url);
+    if(u.hostname.includes('youtu.be')) return u.pathname.slice(1).split('?')[0];
+    return u.searchParams.get('v')||'';
+  }catch(_){return '';}
+}
+function closeModal(){
+  document.getElementById('modal-overlay').classList.remove('open');
+  document.getElementById('modal-player').innerHTML='<div class="modal-spinner"></div>';
+  // 플레이어가 닫혔으므로 current item 초기화
+  _modalCurrentItem = { url: '', title: '', platform: '' };
+}
+document.getElementById('modal-overlay').addEventListener('click',e=>{
+  if(e.target===e.currentTarget) closeModal();
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape') closeModal();});
+
+let _ytApiP=null;
+function _loadYT(){
+  if(_ytApiP) return _ytApiP;
+  _ytApiP=new Promise(res=>{
+    if(window.YT&&window.YT.Player){res();return;}
+    window.onYouTubeIframeAPIReady=res;
+    const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';
+    document.head.appendChild(s);
+  });
+  return _ytApiP;
+}
+async function _playYT(vid,pageUrl,player){
+  await _loadYT();
+  player.innerHTML='<div id="_yt_m" style="width:100%;height:100%"></div>';
+  new YT.Player('_yt_m',{
+    videoId:vid,width:'100%',height:'100%',
+    playerVars:{autoplay:1,rel:0,modestbranding:1},
+    events:{onError(e){
+      if([100,101,150].includes(e.data)){
+        player.innerHTML=`<div class="modal-err">외부 임베드 금지 영상입니다.<br><a href="${pageUrl}" target="_blank" style="color:var(--btn);font-weight:600;text-decoration:none">YouTube에서 직접 보기 ↗</a></div>`;
+        window.open(pageUrl,'_blank');
+      }
+    }}
+  });
+}
+async function openModal(url,title,platform,directUrl){
+  // 현재 영상 메타 저장 — 플레이어 내 스크립트 버튼이 이 값을 참조한다
+  _modalCurrentItem = { url: url||'', title: title||'', platform: platform||'' };
+
+  const ov=document.getElementById('modal-overlay');
+  const player=document.getElementById('modal-player');
+  document.getElementById('modal-title').textContent=title||'';
+  document.getElementById('modal-orig').href=url;
+  player.innerHTML='<div class="modal-spinner"></div>';
+  ov.classList.add('open');
+  if(platform==='youtube'){
+    const vid=ytVideoId(url);
+    if(vid){_playYT(vid,url,player);return;}
+  }
+  try{
+    // 검색 응답에 _reddit_direct_url / _tiktok_direct_url 등 있으면 yt-dlp 우회
+    const qs = directUrl
+      ? `/stream?url=${encodeURIComponent(url)}&direct=${encodeURIComponent(directUrl)}`
+      : `/stream?url=${encodeURIComponent(url)}`;
+    const r=await fetch(qs);
+    const data=await r.json();
+    if(data.url){
+      const su=data.url;
+      if(su.includes('googlevideo.com')||su.includes('youtube.com/videoplayback')){
+        const vid=ytVideoId(data.page_url||url)||ytVideoId(url);
+        if(vid){_playYT(vid,data.page_url||url,player);return;}
+      }
+      // HLS(m3u8) — hls.js 로 재생 (Chrome/Firefox). Safari는 네이티브 HLS 지원.
+      if(su.includes('.m3u8')){
+        const vid=document.createElement('video');
+        vid.controls=true; vid.autoplay=true; vid.style.background='#000';
+        player.innerHTML=''; player.appendChild(vid);
+        if(typeof Hls!=='undefined'&&Hls.isSupported()){
+          const hls=new Hls({enableWorker:false});
+          hls.loadSource(su); hls.attachMedia(vid);
+          hls.on(Hls.Events.ERROR,(_,d)=>{
+            if(d.fatal) vid.parentElement.innerHTML='<div class="modal-err">HLS 재생 실패 — 원본에서 보기를 클릭하세요</div>';
+          });
+        }else{
+          // Safari: 네이티브 HLS
+          vid.src=su;
+          vid.onerror=()=>{ vid.parentElement.innerHTML='<div class="modal-err">재생 불가 — 원본에서 보기를 클릭하세요</div>'; };
+        }
+        return;
+      }
+      // width/height auto + max 80vh — 9:16 세로 영상도 자기 비율로 표시 (CSS 제어)
+      player.innerHTML=`<video src="${su}" controls autoplay style="background:#000" onerror="this.parentElement.innerHTML='<div class=modal-err>재생 불가 — 원본에서 보기를 클릭하세요</div>'"></video>`;
+    } else {
+      player.innerHTML=`<div class="modal-err">스트림 URL을 가져올 수 없습니다.<br>원본에서 보기를 클릭하세요.</div>`;
+    }
+  }catch(_){player.innerHTML='<div class="modal-err">오류가 발생했습니다.</div>';}
+}
+
+// ── 카드 생성 ─────────────────────────────────────────────────────────────────
+// 외부 CDN(특히 XHS) Referer 검증 우회 — 서버 프록시 경유
+function thumbProxy(url){
+  if(!url) return '';
+  // YouTube(ytimg.com, ggpht.com)와 Reddit CDN은 Referer 검증 없는 퍼블릭 CDN
+  // → 프록시 불필요. 직접 로드하면 서버 병목 없이 병렬로 로드됨.
+  // XHS/Douyin/TikTok CDN은 Referer 검증 있음 → 서버 프록시 경유.
+  // 네이버 이미지 CDN(pstatic.net)도 Referer 검증 없는 퍼블릭 CDN → 직접 로드.
+  // (서버 /api/img 프록시는 pstatic.net 에 403 반환하므로 우회한다.)
+  if(/ytimg\.com|ggpht\.com|googleusercontent\.com|redditmedia\.com|redditstatic\.com|pstatic\.net/.test(url)){
+    return url;
+  }
+  return `/api/img?u=${encodeURIComponent(url)}`;
+}
+
+function makeCard(item){
+  const pi=PLATFORM_INFO[item.platform]||{label:item.platform,cls:'',placeholder:'🎥'};
+  const dur=fmtDur(item.duration);
+  const views=fmtNum(item.views);
+  const likes=item.likes?fmtNum(item.likes):null;
+  // XHS / Douyin 등 Referer 검증하는 CDN 은 프록시 경유
+  const thumb=thumbProxy(item.thumbnail||'');
+  const cid=item.channel_id||'';
+  const cname=item.uploader||'';
+
+  const dateStr=fmtDate(item.upload_date);
+  const card=document.createElement('div');
+  card.className=item.is_short?'card short':'card';
+  if(cid) card.dataset.channel=cid;
+  card.innerHTML=`
+    <div class="thumb-wrap">
+      ${thumb?`<img src="${thumb}" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">`:``}
+      <div class="thumb-placeholder" style="${thumb?'display:none':''}">
+        ${pi.placeholder}
+      </div>
+      <span class="badge-platform ${item.platform}">${pi.label}</span>
+      ${dur?`<span class="badge-dur">${dur}</span>`:''}
+      <button class="card-menu-btn" data-cid="${escHtml(cid)}" data-cname="${escHtml(cname)}" data-plat="${escHtml(item.platform||'')}" data-url="${escHtml(item.url||'')}" onclick="toggleCardMenu(event)">⋯</button>
+    </div>
+    <div class="card-body">
+      <div class="card-title" title="${escHtml(item.title)}">${escHtml(item.title)||'제목 없음'}</div>
+      <div class="card-meta">
+        <span class="card-uploader" title="${escHtml(item.uploader)}">${escHtml(item.uploader)||''}</span>
+        <span>${item.platform==='tiktok'?'❤ '+( likes||''):'👁 '+views}</span>
+      </div>
+      ${dateStr?`<div class="card-date">📅 ${dateStr}</div>`:''}
+      <div class="card-actions">
+        <button class="btn-play">▶ 재생</button>
+        <button class="btn-dl">⬇ 다운로드</button>
+      </div>
+    </div>`;
+
+  card.querySelector('.btn-play').addEventListener('click',()=>{
+    // 검색 응답에 들어있는 직접 URL (yt-dlp 우회) 함께 전달
+    const direct = item._reddit_direct_url || item._tiktok_direct_url || '';
+    openModal(item.url, item.title, item.platform, direct);
+  });
+  card.querySelector('.btn-dl').addEventListener('click',async()=>{
+    const mode = item.platform==='tiktok' ? 'tiktok' : 'normal';
+    const body = {url: item.url, mode};
+    if(item._tiktok_direct_url) body._tiktok_direct_url = item._tiktok_direct_url;
+    await fetch('/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    showToast('✅ 다운로드 대기열에 추가됨');
+    dlPanel(true);
+  });
+  return card;
+}
+function escHtml(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+
+// ── 검색 ─────────────────────────────────────────────────────────────────────
+let _searching=false;   // 검색 진행 중 여부 (필터 변경 재검색 가드용)
+let _searchSeq=0;       // 검색 세대 토큰 — 새 검색이 이전 검색을 무효화(supersede)
+let _searchAbort=null;  // 진행 중 검색의 fetch 들을 취소하기 위한 AbortController
+
+// ── 연관검색어 칩 렌더 ───────────────────────────────────────────────────────
+function _renderRelChips(items, labelText){
+  const relSec=document.getElementById('rel-section');
+  const chips=document.getElementById('rel-chips');
+  const label=relSec.querySelector('.rel-label');
+  if(label) label.textContent=labelText;
+  chips.innerHTML='';
+  items.forEach(s=>{
+    const c=document.createElement('span');
+    c.className='rel-chip';c.textContent=s;
+    c.addEventListener('click',()=>{qInput.value=s;doSearch();});
+    chips.appendChild(c);
+  });
+  relSec.style.display='block';
+}
+// 일반 검색 → YouTube 자동완성(prefix 기반: "축구 하이라이트" 등)
+async function showSuggestRelChips(q){
+  try{
+    const sr=await fetch(`/suggest?q=${encodeURIComponent(q)}`);
+    const sd=await sr.json();
+    const sugs=(sd.suggestions||[]).filter(s=>s.toLowerCase()!==q.toLowerCase());
+    if(sugs.length) _renderRelChips(sugs, '연관 검색어');
+  }catch(_){}
+}
+// 카테고리 검색 → 분야 실시간 트렌드 키워드(키워드가 입력어로 시작 안 해도 됨).
+// 트렌드 fetch 가 비거나 실패하면 자동완성으로 폴백.
+async function showTrendRelChips(trendCat, q){
+  const relSec=document.getElementById('rel-section');
+  const chips=document.getElementById('rel-chips');
+  const label=relSec.querySelector('.rel-label');
+  const lbl=`🔥 ${trendCat} 분야 지금 핫한 키워드`;
+  if(label) label.textContent=lbl;
+  chips.innerHTML='<span style="font-size:11px;color:var(--muted)">불러오는 중…</span>';
+  relSec.style.display='block';
+  try{
+    const r=await fetch(`/trends/keywords?geo=KR&category=${encodeURIComponent(trendCat)}&period=today`);
+    const d=await r.json();
+    const ql=q.toLowerCase();
+    // 분야 집중 + 정리: ① 전국 정치·뉴스 실검(signal/news) 제외 ② 한글 미포함·1글자 제거
+    // ③ 조사·일반어 stopword 제거. 형태소 분석기가 없어 완벽 정제는 불가(운세/타분야 인물 일부 잔존).
+    const STOP=new Set(['방송','있다','없다','영상','화제','이슈','근황','최신','공개','출연','모음',
+      '뉴스','예능','지금','오늘','관련','정도','소식','제일','프로그램','대상','사람','진짜','이번']);
+    const kws=(d.keywords||[])
+      .filter(k=>k && k.keyword && k.source!=='signal' && k.source!=='news')
+      .map(k=>k.keyword.trim())
+      .filter(k=>k.length>=2 && /[가-힣]/.test(k) && !STOP.has(k) && k.toLowerCase()!==ql)
+      .slice(0,12);
+    if(kws.length) _renderRelChips(kws, lbl);
+    else await showSuggestRelChips(q);
+  }catch(_){ await showSuggestRelChips(q); }
+}
+
+// 검색 결과에서 인기 채널 추출 → '🔥 핫한 채널' 칩. 추가 네트워크 없이 결과 재활용.
+// 등장 횟수 우선(분야에서 활발한 채널), 동률이면 조회수. 클릭하면 그 채널명으로 재검색.
+function showHotChannels(items){
+  const block=document.getElementById('chan-block');
+  const chips=document.getElementById('chan-chips');
+  const m=new Map();
+  for(const it of (items||[])){
+    const name=(it.uploader||'').trim();
+    if(!name) continue;
+    const e=m.get(name)||{name,count:0,views:0};
+    e.count++; e.views+=(it.views||0); m.set(name,e);
+  }
+  const top=[...m.values()]
+    .sort((a,b)=> b.count-a.count || b.views-a.views)
+    .slice(0,8).map(e=>e.name);
+  if(!top.length){ block.style.display='none'; return; }
+  chips.innerHTML='';
+  top.forEach(name=>{
+    const c=document.createElement('span');
+    c.className='rel-chip'; c.textContent=name;
+    c.addEventListener('click',()=>{ _pendingTrendCat=null; qInput.value=name; doSearch(); });
+    chips.appendChild(c);
+  });
+  block.style.display='block';
+  document.getElementById('rel-section').style.display='block';
+}
+
+async function doSearch(){
+  const q=document.getElementById('q').value.trim();
+  const trendCat=_pendingTrendCat; _pendingTrendCat=null;  // 1회성 캡처(다음 검색엔 영향 없음)
+  if(!q) return;
+
+  // 새 검색은 진행 중이던 이전 검색을 즉시 무효화한다(supersede).
+  //  · 세대 토큰(mySeq)으로 stale 검색의 후속 렌더를 차단
+  //  · AbortController 로 이전 검색의 fetch 들을 실제 취소(대역폭 절약)
+  // → 이전 검색이 끝나길 기다리지 않고 바로 새 입력어로 재검색 가능.
+  const mySeq = ++_searchSeq;
+  if(_searchAbort) _searchAbort.abort();
+  _searchAbort = new AbortController();
+  const signal = _searchAbort.signal;
+
+  // 검색 모드 분기 — URL/채널/즐겨찾기 모드는 별도 흐름
+  const mode = (_searchModeSel && _searchModeSel.value) || 'keyword';
+  if(mode === 'url')       return doUrlDownload(q);
+  if(mode === 'channel')   return doChannelSearch(q);
+  if(mode === 'favorites') return openFavoritesFeed();
+
+  _searching=true;
+
+  const cnt=parseInt(document.getElementById('cntSel').value)||20;
+  const sort=document.getElementById('sortSel').value;
+  const period=document.getElementById('periodSel').value;
+  const dur=document.getElementById('durSel').value;
+
+  // UI 초기화
+  const resultsWrap=document.getElementById('results-wrap');
+  const empty=document.getElementById('empty');
+  const catSec=document.getElementById('cat-section');
+  const trendSec=document.getElementById('trending-section');
+  const relSec=document.getElementById('rel-section');
+  resultsWrap.innerHTML='';
+  empty.style.display='none';
+  catSec.style.display='none';
+  trendSec.style.display='none';
+  relSec.style.display='none';
+  const homeFav=document.getElementById('home-fav-section'); if(homeFav) homeFav.style.display='none';
+  document.getElementById('rel-chips').innerHTML='';      // 이전 검색 키워드 잔여 제거
+  document.getElementById('chan-block').style.display='none';
+  document.getElementById('trend-section').style.display='none';
+
+  // ── 통합 그리드 레이아웃 ──────────────────────────────────────────────────
+  // Shorts: 가로 스크롤 행 (9:16)
+  const shortsSec=document.createElement('div');
+  shortsSec.id='sec-shorts';
+  shortsSec.style.cssText='display:none;margin-bottom:16px';
+  shortsSec.innerHTML=`
+    <div style="font-size:11px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);margin-bottom:7px;display:flex;align-items:center;gap:6px">
+      📱 <span>Shorts</span><div style="flex:1;height:1px;background:var(--border)"></div>
+      <button class="shorts-nav-btn" onclick="shortsNavScroll(-1)">&#8249;</button>
+      <button class="shorts-nav-btn" onclick="shortsNavScroll(1)">&#8250;</button>
+    </div>
+    <div class="shorts-row" id="grid-shorts"></div>`;
+
+  // 메인 그리드 (롱폼 전체 플랫폼 통합)
+  const mainGrid=document.createElement('div');
+  mainGrid.id='grid-all';
+  mainGrid.className='grid';
+
+  resultsWrap.appendChild(shortsSec);
+  resultsWrap.appendChild(mainGrid);
+
+  // 스켈레톤
+  const skCount=Math.min(cnt*activePlatforms.size,12);
+  for(let i=0;i<skCount;i++){
+    const sk=document.createElement('div');
+    sk.className='card skeleton';sk.style.height='260px';
+    mainGrid.appendChild(sk);
+  }
+
+  setStatus(`"${q}" 검색 중...`);
+  sugDrop.style.display='none';
+
+  const clientSortFn=CLIENT_SORT[sort]||null;
+  const ordered=['youtube','reddit','tiktok','naver','douyin','xiaohongshu'].filter(p=>activePlatforms.has(p));
+  let total=0;
+  let skeletonCleared=false;
+
+  function clearSkeletons(){
+    if(skeletonCleared) return;
+    skeletonCleared=true;
+    mainGrid.querySelectorAll('.skeleton').forEach(sk=>sk.remove());
+  }
+
+  // ── 클라이언트 필터: 기간/길이 AND 조합 ─────────────────────────────────────
+  // 서버가 처리하지 않는 플랫폼(Reddit, TikTok, Douyin, XHS)에도 동일 적용 →
+  // 모든 플랫폼이 같은 필터 조건으로 걸러진다 (다중 필터 AND).
+  function passPeriod(it){
+    if(period==='any'||!it.upload_date) return true;
+    try{
+      const y=+it.upload_date.slice(0,4), mo=+it.upload_date.slice(4,6)-1, day=+it.upload_date.slice(6,8);
+      const days=Math.floor((Date.now()-new Date(y,mo,day))/86400000);
+      const limit={hour:0,today:1,week:7,month:31,year:366}[period];
+      return limit===undefined?true:days<=limit;
+    }catch(_){return true;}
+  }
+  function passDuration(it){
+    if(dur==='any'||!it.duration) return true;
+    const s=+it.duration||0;
+    if(dur==='short')  return s<240;
+    if(dur==='medium') return s>=240&&s<=1200;
+    if(dur==='long')   return s>1200;
+    return true;
+  }
+
+  // skip_ko (원문 제외) 는 translate 타깃이 아니라 별도 플래그
+  const trList   = [...activeTranslate].filter(t=>t!=='skip_ko');
+  const skipKo   = activeTranslate.has('skip_ko');
+
+  // ── 1단계: 모든 플랫폼 응답을 먼저 수집 ─────────────────────────────────────
+  const byPlat={};                  // {platform: [items...]}
+  let translations=[];
+  await Promise.all(ordered.map(async platform=>{
+    const qs=new URLSearchParams({platform,q,count:cnt,sort,period,duration:dur,lang:activeLang});
+    if(trList.length) qs.set('translate', trList.join(','));
+    if(skipKo) qs.set('skip_ko', '1');
+    try{
+      const r=await fetch(`/search?${qs}`,{signal});
+      const data=await r.json();
+      if(data.translations&&data.translations.length&&!translations.length){
+        translations=data.translations;
+      }
+      byPlat[platform]=data.results||[];
+    }catch(_){
+      byPlat[platform]=[];   // AbortError 포함 — supersede 된 검색은 아래 가드에서 버려짐
+    }
+  }));
+
+  // supersede 가드: 더 새로운 검색이 시작됐다면 이 검색 결과는 렌더하지 않는다.
+  if(mySeq!==_searchSeq) return;
+
+  // 번역 키워드 안내 (있으면)
+  if(translations.length){
+    const trStr=translations.map(t=>t.text).join(' + ');
+    setStatus(`"${q}" + ${trStr} 검색 완료`);
+  }
+
+  // ── 2단계: 통합 결과 빌드 (정렬 모드별 분기) ────────────────────────────────
+  let merged=[];
+  if(clientSortFn){
+    // 정렬 기준(조회수/날짜) 명시 → 플랫폼 무관 단일 정렬
+    for(const plat of ordered) for(const it of (byPlat[plat]||[])) merged.push(it);
+    merged.sort(clientSortFn);
+  } else {
+    // 관련도순(기본) → 각 플랫폼 1위, 2위, 3위... round-robin 으로 인터리브
+    // (플랫폼별로 따로 보이지 않고 통합 순위처럼 자연 노출)
+    const maxN=Math.max(0,...ordered.map(p=>(byPlat[p]||[]).length));
+    for(let i=0;i<maxN;i++){
+      for(const plat of ordered){
+        const it=(byPlat[plat]||[])[i];
+        if(it) merged.push(it);
+      }
+    }
+  }
+
+  // ── 3단계: 클라이언트 필터 AND 적용 (모든 플랫폼) ───────────────────────────
+  merged=merged.filter(it=>passPeriod(it)&&passDuration(it));
+
+  // ── 4단계: 롱폼/쇼츠 분리 렌더 (각 섹션 내 정렬은 이미 적용된 상태 유지) ───
+  // 플랫폼 통합은 유지하되 시각적으로 롱폼/쇼츠를 구분 — UX 명료성.
+  clearSkeletons();
+  const longforms = merged.filter(it=>!it.is_short);
+  const shorts    = merged.filter(it=> it.is_short);
+
+  if(shorts.length){
+    shortsSec.style.display='';
+    // Shorts 섹션 헤더에 카운트 표시
+    const hdr=shortsSec.querySelector('span');
+    if(hdr) hdr.textContent=`Shorts (${shorts.length})`;
+    const sg=document.getElementById('grid-shorts');
+    shorts.forEach(item=>sg.appendChild(makeCard(item)));
+    attachShortsArrows(sg);
+  } else {
+    shortsSec.style.display='none';
+  }
+
+  // 롱폼 섹션 헤더 추가 (mainGrid 위)
+  if(longforms.length){
+    const lfHdr=document.createElement('div');
+    lfHdr.style.cssText='font-size:11px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);margin:0 0 8px;display:flex;align-items:center;gap:6px';
+    lfHdr.innerHTML=`🎬 <span>롱폼 영상 (${longforms.length})</span><div style="flex:1;height:1px;background:var(--border)"></div>`;
+    mainGrid.parentNode.insertBefore(lfHdr, mainGrid);
+    longforms.forEach(item=>mainGrid.appendChild(makeCard(item)));
+  }
+
+  total=merged.length;
+  // 상태바에 결과 카운트 + 번역 키워드 표시
+  const trSummary = translations.length ? ` (+ ${translations.map(t=>t.text).join(', ')})` : '';
+  setStatus(`"${q}"${trSummary} — 총 ${total}개 · 롱폼 ${longforms.length} · Shorts ${shorts.length}`);
+  _searching=false;
+
+  // 연관 검색어 표시 (결과 있을 때)
+  //  · 카테고리 검색(trendCat 있음) → 그 분야 실시간 트렌드 키워드
+  //  · 일반 키워드 검색 → YouTube 자동완성(ds=yt)
+  if(total>0){
+    showHotChannels(merged);                       // 🔥 핫한 채널 (결과 재활용, 네트워크 0)
+    if(mySeq!==_searchSeq) return;                  // supersede: 새 검색 시작 시 stale 칩 렌더 차단
+    if(trendCat) await showTrendRelChips(trendCat, q);
+    else         await showSuggestRelChips(q);
+  }
+
+  if(total===0){
+    resultsWrap.innerHTML='';
+    empty.style.display='flex';
+    empty.querySelector('.icon').textContent='😕';
+    document.getElementById('empty-msg').textContent=`"${q}" 검색 결과가 없습니다`;
+    const sugsBox=document.getElementById('empty-sugs');
+    sugsBox.innerHTML='';sugsBox.style.display='none';
+    try{
+      const sr=await fetch(`/suggest?q=${encodeURIComponent(q)}`,{signal});
+      const sd=await sr.json();
+      if(mySeq!==_searchSeq) return;   // supersede: 새 검색 시작 시 stale 추천어 렌더 차단
+      const sugs=(sd.suggestions||[]).filter(s=>s.toLowerCase()!==q.toLowerCase());
+      if(sugs.length>0){
+        sugsBox.style.display='flex';
+        sugs.forEach(s=>{
+          const c=document.createElement('span');c.className='esug-chip';c.textContent=s;
+          c.addEventListener('click',()=>{qInput.value=s;doSearch();});
+          sugsBox.appendChild(c);
+        });
+      }
+    }catch(_){}
+  }
+}
+
+document.getElementById('btnSearch').addEventListener('click',doSearch);
+qInput.addEventListener('keydown',e=>{if(e.key==='Enter'){sugDrop.style.display='none';doSearch();}});
+
+// 로고 클릭 → 홈 (검색 초기화)
+document.getElementById('brand-home').addEventListener('click',()=>{
+  qInput.value='';
+  sugDrop.style.display='none';
+  document.getElementById('rel-section').style.display='none';
+  document.getElementById('results-wrap').innerHTML='';
+  document.getElementById('empty').style.display='flex';
+  document.getElementById('empty').querySelector('.icon').textContent='🔍';
+  document.getElementById('empty-msg').textContent='키워드를 입력하거나 카테고리를 선택하세요';
+  document.getElementById('empty-sugs').style.display='none';
+  document.getElementById('cat-section').style.display='';
+  document.getElementById('trending-section').style.display='';
+  document.getElementById('trend-section').style.display='';
+  setStatus('',false);
+  loadHomeFavoritesPreview();   // 즐겨찾기 채널 최근 3일 신영상 재로딩
+  loadTrendMap();               // 📊 트렌드 키워드 자동 재로딩
+  loadTrending();               // 🔥 Hot YouTube 트렌딩 자동 재로딩
+});
+
+// ── 활성 필터 AND 표시 ───────────────────────────────────────────────────────
+const _SORT_LABELS={
+  relevance:'관련도순',views_desc:'조회수↓',views_asc:'조회수↑',
+  date_desc:'최신순',date_asc:'오래된순',rating:'평점↓',rating_asc:'평점↑',
+};
+const _PERIOD_LABELS={any:'',hour:'1시간 이내',today:'오늘',week:'이번 주',month:'이번 달',year:'올해'};
+const _DUR_LABELS={any:'',short:'짧음',medium:'중간',long:'긺'};
+
+function updateActiveFilters(){
+  const sort=document.getElementById('sortSel').value;
+  const period=document.getElementById('periodSel').value;
+  const dur=document.getElementById('durSel').value;
+  const pills=[];
+  if(sort!=='date_desc') pills.push(_SORT_LABELS[sort]||sort);
+  if(period!=='any')     pills.push(_PERIOD_LABELS[period]||period);
+  if(dur!=='any')        pills.push(_DUR_LABELS[dur]||dur);
+  const af=document.getElementById('active-filters');
+  if(!pills.length){af.style.display='none';return;}
+  af.style.display='flex';
+  af.innerHTML='<span class="af-label">📌</span>'+
+    pills.map((p,i)=>(i>0?'<span class="af-sep">+</span>':'')+`<span class="af-pill">${p}</span>`).join('');
+}
+
+// 필터 변경 시 즉시 재검색 (검색어 있을 때만, 진행 중 검색은 무시)
+function _onFilterChange(){
+  updateActiveFilters();
+  if(!document.getElementById('q').value.trim()) return;
+  if(_searching) return;   // 이미 검색 중이면 완료 후 반영됨
+  doSearch();
+}
+document.querySelectorAll('#sortSel,#periodSel,#durSel').forEach(sel=>{
+  sel.addEventListener('change',_onFilterChange);
+});
+
+// ── CF 패널 ───────────────────────────────────────────────────────────────────
+document.getElementById('cf-dl-btn').addEventListener('click',async()=>{
+  const urls=document.getElementById('cf-urls').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  if(!urls.length){showToast('⚠️ URL을 입력하세요');return;}
+  const wantScript = document.getElementById('cf-script-chk').checked;
+  const scriptLang = document.getElementById('cf-script-lang').value;
+  const looseCapture = document.getElementById('cf-loose-capture').checked;
+  // 줄마다 순차 처리: 다운로드 큐 추가 + (옵션) 스크립트 추출·저장
+  let reroutedCount=0;   // yt-dlp 네이티브 사이트라 서버가 일반 모드로 자동 전환한 개수
+  for(const url of urls){
+    const r=await fetch('/download',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({url,mode:'adult',loose_capture:looseCapture})});
+    try{ const d=await r.json(); if(d&&d.rerouted) reroutedCount++; }catch(_){}
+    if(wantScript){
+      // translate:true → 선택 언어로 번역, save:true → downloads/에 txt+srt 저장
+      await fetch('/transcript',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({url, prefer_lang:scriptLang, translate:true, save:true, allow_whisper:false})});
+    }
+  }
+  document.getElementById('cf-urls').value='';
+  showToast(wantScript
+    ? `✅ ${urls.length}개 다운로드 + 스크립트 추출 시작 (스크립트는 downloads 폴더에 저장)`
+    : `✅ ${urls.length}개 CF 다운로드 대기열 추가`);
+  if(reroutedCount) showToast(`ℹ️ ${reroutedCount}개는 YouTube 등 yt-dlp 네이티브 사이트라 일반 모드로 자동 전환했어요`);
+  dlPanel(true);
+});
+document.getElementById('cf-script-chk').addEventListener('change',(e)=>{
+  document.getElementById('cf-script-hint').style.display = e.target.checked ? 'block' : 'none';
+});
+
+// ── 재인코딩 옵션 (후처리 작업대) ─────────────────────────────────────────────
+document.getElementById('pp-re').addEventListener('change',(e)=>{
+  document.getElementById('re-settings').style.display = e.target.checked ? 'grid' : 'none';
+});
+// 재인코딩 체크 시 /postprocess 에 붙일 옵션 객체 반환, 아니면 null (force=체크 무시)
+function _reencodeOpts(force){
+  if(!force && !document.getElementById('pp-re').checked) return null;
+  const g = id => document.getElementById(id);
+  return {
+    vcodec:      g('re-vcodec').value,
+    width:       parseInt(g('re-w').value)   || 2160,
+    height:      parseInt(g('re-h').value)   || 3840,
+    upscale:     g('re-upscale').value.trim(),
+    vbitrate:    g('re-vbr').value.trim()    || '40M',
+    fps:         parseInt(g('re-fps').value) || 0,
+    acodec:      g('re-acodec').value,
+    abitrate:    g('re-abr').value.trim()    || '188k',
+    asamplerate: parseInt(g('re-asr').value) || 44100,
+    audio_dsp_mode: g('re-dsp').checked,
+    sharpen:        g('re-sharpen').checked,
+    hflip:          g('re-hflip').checked,
+  };
+}
+
+// ── 다운로드 큐 ──────────────────────────────────────────────────────────────
+let dlOpen=false;
+const dlBody=document.getElementById('dl-body');
+const dlEmpty=document.getElementById('dl-empty');
+const dlCount=document.getElementById('dl-count');
+const dlToggle=document.getElementById('dl-toggle');
+const dlPanel_el=document.getElementById('dl-panel');
+
+function dlPanel(open){
+  dlOpen=open;
+  dlBody.style.display=open?'block':'none';
+  dlToggle.textContent=open?'▼':'▲';
+}
+document.getElementById('dl-header').addEventListener('click',()=>dlPanel(!dlOpen));
+dlPanel(true); // 작업대에선 항상 펼침이 기본
+
+const jobEls={};  // job_id → DOM 요소
+
+function updateDlCount(){
+  const n=Object.values(jobEls).filter(el=>el.parentElement===dlBody).length;
+  dlCount.textContent=n;
+  dlCount.style.display=n>0?'inline':'none';
+  dlEmpty.style.display=n===0?'block':'none';
+  // 탭 배지: 아직 끝나지 않은(진행 중) 잡 개수
+  const badge=document.getElementById('tab-dl-badge');
+  const active=Object.values(jobEls).filter(el=>!el.dataset.finished).length;
+  badge.textContent=active;
+  badge.style.display=active>0?'inline':'none';
+}
+
+function getOrCreateJobEl(job_id, url){
+  if(jobEls[job_id]) return jobEls[job_id];
+  const el=document.createElement('div');
+  el.className='job-card';el.id=`job-${job_id}`;
+  const display=url.length>60?url.slice(0,57)+'...':url;
+  el.innerHTML=`
+    <div class="job-row1">
+      <span class="job-url" title="${escHtml(url)}">${escHtml(display)}</span>
+      <span class="job-status">⏳ 대기</span>
+    </div>
+    <div class="job-row2">
+      <div class="job-bar-wrap"><div class="job-bar"></div></div>
+      <span class="job-info"></span>
+      <button class="job-cancel" data-id="${job_id}">중단</button>
+    </div>`;
+  el.querySelector('.job-cancel').addEventListener('click',async e=>{
+    const id=e.currentTarget.dataset.id;
+    await fetch('/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:id})});
+    e.currentTarget.disabled=true;
+  });
+  dlBody.insertBefore(el, dlEmpty);
+  jobEls[job_id]=el;
+  updateDlCount();
+  return el;
+}
+
+function setJobStatus(el, text, color){
+  el.querySelector('.job-status').textContent=text;
+  el.querySelector('.job-status').style.color=color||'var(--text)';
+}
+function setJobProgress(el, pct, info, indeterminate=false){
+  const bar=el.querySelector('.job-bar');
+  if(indeterminate){
+    bar.classList.add('indeterminate');bar.style.width='';
+  } else {
+    bar.classList.remove('indeterminate');bar.style.width=pct+'%';
+  }
+  el.querySelector('.job-info').textContent=info||'';
+}
+
+// ── 메인 탭 전환 ─────────────────────────────────────────────────────────────
+let currentTab='explore';
+function switchTab(tab){
+  currentTab=tab;
+  document.querySelectorAll('.main-tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+  document.querySelector('main').style.display = tab==='explore'?'':'none';
+  document.getElementById('tab-download').style.display = tab==='download'?'block':'none';
+  if(tab==='download' && typeof refreshFileList==='function') refreshFileList();
+}
+document.querySelectorAll('.main-tab').forEach(b=>
+  b.addEventListener('click',()=>switchTab(b.dataset.tab)));
+
+// ── 완료 파일 목록 + 선택 (후처리 작업대) ────────────────────────────────────
+let selectedFile=null;
+const ppMasks={};   // filename → {rects:[], brush_png:null, brush_bbox:null}
+async function refreshFileList(){
+  try{
+    const r=await fetch('/downloads/list'); const d=await r.json();
+    const ul=document.getElementById('file-list'); ul.innerHTML='';
+    for(const f of (d.files||[])){
+      const li=document.createElement('li');
+      const mb=(f.size/1048576).toFixed(1);
+      li.innerHTML=`<span class="fl-name" title="${escHtml(f.name)}">${escHtml(f.name.length>48?f.name.slice(0,45)+'...':f.name)}</span><span style="color:var(--muted);white-space:nowrap">${mb}MB</span>`;
+      if(f.name===selectedFile) li.classList.add('sel');
+      li.addEventListener('click',()=>selectFile(f.name,li));
+      ul.appendChild(li);
+    }
+    if(!(d.files||[]).length)
+      ul.innerHTML='<li style="color:var(--muted);cursor:default">다운로드된 파일이 없습니다</li>';
+  }catch(_){}
+}
+function selectFile(name, li){
+  selectedFile=name;
+  document.querySelectorAll('#file-list li').forEach(e=>e.classList.remove('sel'));
+  if(li) li.classList.add('sel');
+  document.getElementById('pp-title').textContent='후처리 — '+name;
+  const opts=document.getElementById('pp-options');
+  opts.style.opacity='1'; opts.style.pointerEvents='auto';
+  const m=ppMasks[name];
+  document.getElementById('pp-wm-count').textContent =
+    m&&(m.rects.length||m.brush_png)?`(영역 ${m.rects.length}${m.brush_png?'+브러시':''})`:'';
+}
+document.getElementById('file-refresh').addEventListener('click',refreshFileList);
+
+// ── 처리 시작 (후처리 체인 제출) ─────────────────────────────────────────────
+document.getElementById('pp-start').addEventListener('click',async()=>{
+  if(!selectedFile){showToast('파일을 먼저 선택하세요');return;}
+  const wmChecked=document.getElementById('pp-wm').checked;
+  const wm=wmChecked?(ppMasks[selectedFile]||null):null;
+  if(wmChecked&&!(wm&&(wm.rects.length||wm.brush_png))){
+    showToast('워터마크 영역을 먼저 지정하세요');return;}
+  const body={file:selectedFile,
+    watermark:wm,
+    aiup:document.getElementById('pp-aiup').checked,
+    reencode:document.getElementById('pp-re').checked?_reencodeOpts(true):null};
+  if(!body.watermark&&!body.aiup&&!body.reencode){showToast('옵션을 하나 이상 선택하세요');return;}
+  if(body.watermark){
+    try{
+      const st=await(await fetch('/api/watermark/status')).json();
+      if(!st.ready && !confirm(
+        '워터마크 제거 첫 사용입니다.\nAI 엔진(PyTorch+ProPainter, 약 4GB)을 다운로드·설치합니다.\n'+
+        '디스크 여유 공간 6GB 이상이 필요하며 수 분 걸립니다.\n계속할까요?')) return;
+    }catch(_){}
+  }
+  try{
+    const r=await fetch('/postprocess',{method:'POST',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const d=await r.json();
+    if(d.error){showToast('❌ 실패: '+d.error);return;}
+    showToast('⚡ 후처리 시작');
+    dlPanel(true);
+  }catch(e){showToast('❌ 요청 실패: '+e.message);}
+});
+
+// ── 워터마크 마스크 에디터 ────────────────────────────────────────────────────
+let wmState=null; // {file,dur,vw,vh,rects:[{x,y,w,h}정규화],tool,drag,brushCv}
+async function openWmEditor(){
+  if(!selectedFile){showToast('파일을 먼저 선택하세요');return;}
+  let info;
+  try{info=await(await fetch(`/api/mediainfo?file=${encodeURIComponent(selectedFile)}`)).json();}
+  catch(_){info={};}
+  if(!info.width){showToast('미디어 정보를 읽지 못했습니다');return;}
+  const prev=ppMasks[selectedFile];
+  wmState={file:selectedFile,dur:info.duration,vw:info.width,vh:info.height,
+           rects:prev?prev.rects.map(r=>({...r})):[],tool:'rect',drag:null,brushCv:null};
+  // 브러시는 영상 원본 해상도의 오프스크린 캔버스에 그림 (저장 시 그대로 마스크 PNG)
+  wmState.brushCv=document.createElement('canvas');
+  wmState.brushCv.width=info.width; wmState.brushCv.height=info.height;
+  if(prev&&prev.brush_png){
+    const im=new Image();
+    im.onload=()=>{wmState&&wmState.brushCv.getContext('2d').drawImage(im,0,0);redrawWm();};
+    im.src=prev.brush_png;
+  }
+  const seek=document.getElementById('wm-seek');
+  seek.max=Math.max(0,(info.duration||1)-0.1); seek.value=0;
+  setWmTool('rect');
+  document.getElementById('wm-overlay').style.display='flex';
+  loadWmFrame(0);
+}
+function closeWmEditor(){document.getElementById('wm-overlay').style.display='none';wmState=null;}
+
+function loadWmFrame(t){
+  if(!wmState)return;
+  const img=document.getElementById('wm-img');
+  img.onload=()=>{ // 캔버스를 이미지 표시 크기·위치에 맞춤
+    const cv=document.getElementById('wm-canvas');
+    cv.width=img.clientWidth; cv.height=img.clientHeight;
+    cv.style.left=img.offsetLeft+'px'; cv.style.top=img.offsetTop+'px';
+    redrawWm();
+  };
+  img.src=`/frame?file=${encodeURIComponent(wmState.file)}&t=${t}&_=${Date.now()}`;
+  document.getElementById('wm-time').textContent=(+t).toFixed(1)+'s';
+}
+document.getElementById('wm-seek').addEventListener('change',e=>loadWmFrame(e.target.value));
+document.getElementById('wm-tool-rect').addEventListener('click',()=>setWmTool('rect'));
+document.getElementById('wm-tool-brush').addEventListener('click',()=>setWmTool('brush'));
+function setWmTool(t){if(wmState)wmState.tool=t;
+  document.getElementById('wm-tool-rect').classList.toggle('active',t==='rect');
+  document.getElementById('wm-tool-brush').classList.toggle('active',t==='brush');}
+document.getElementById('wm-clear').addEventListener('click',()=>{
+  if(!wmState)return;
+  wmState.rects=[];
+  wmState.brushCv.getContext('2d').clearRect(0,0,wmState.vw,wmState.vh);
+  redrawWm();});
+
+function redrawWm(){
+  if(!wmState)return;
+  const cv=document.getElementById('wm-canvas'),ctx=cv.getContext('2d');
+  ctx.clearRect(0,0,cv.width,cv.height);
+  // 브러시 레이어 (원본 해상도 → 표시 크기로 축소, 반투명)
+  ctx.globalAlpha=.45;
+  ctx.drawImage(wmState.brushCv,0,0,cv.width,cv.height);
+  ctx.globalAlpha=1;
+  ctx.strokeStyle='#ff5577';ctx.fillStyle='rgba(255,85,119,.25)';ctx.lineWidth=2;
+  for(const r of wmState.rects){
+    ctx.fillRect(r.x*cv.width,r.y*cv.height,r.w*cv.width,r.h*cv.height);
+    ctx.strokeRect(r.x*cv.width,r.y*cv.height,r.w*cv.width,r.h*cv.height);
+  }
+  document.getElementById('wm-rect-list').textContent=
+    wmState.rects.length?`사각형 ${wmState.rects.length}개`:'';
+}
+
+const wmCv=document.getElementById('wm-canvas');
+function wmPos(e){
+  const b=wmCv.getBoundingClientRect();
+  return {x:Math.max(0,Math.min(1,(e.clientX-b.left)/b.width)),
+          y:Math.max(0,Math.min(1,(e.clientY-b.top)/b.height))};
+}
+function wmBrushDot(p){
+  const ctx=wmState.brushCv.getContext('2d');
+  const size=+document.getElementById('wm-brush-size').value;
+  const scale=wmState.vw/wmCv.width;   // 표시 px → 원본 px
+  ctx.fillStyle='#fff';
+  ctx.beginPath();
+  ctx.arc(p.x*wmState.vw,p.y*wmState.vh,Math.max(2,size*scale/2),0,Math.PI*2);
+  ctx.fill();
+  redrawWm();
+}
+wmCv.addEventListener('mousedown',e=>{
+  if(!wmState)return;
+  const p=wmPos(e);
+  if(wmState.tool==='rect') wmState.drag={x0:p.x,y0:p.y};
+  else {wmState.drag={brush:true}; wmBrushDot(p);}
+});
+wmCv.addEventListener('mousemove',e=>{
+  if(!wmState||!wmState.drag)return;
+  const p=wmPos(e);
+  if(wmState.drag.brush){wmBrushDot(p);}
+  else{redrawWm();
+    const c=wmCv.getContext('2d'),d=wmState.drag;
+    c.strokeStyle='#ffaa00';c.lineWidth=2;
+    c.strokeRect(Math.min(d.x0,p.x)*wmCv.width,Math.min(d.y0,p.y)*wmCv.height,
+                 Math.abs(p.x-d.x0)*wmCv.width,Math.abs(p.y-d.y0)*wmCv.height);}
+});
+window.addEventListener('mouseup',e=>{
+  if(!wmState||!wmState.drag)return;
+  if(!wmState.drag.brush){
+    const p=wmPos(e),d=wmState.drag;
+    const r={x:Math.min(d.x0,p.x),y:Math.min(d.y0,p.y),
+             w:Math.abs(p.x-d.x0),h:Math.abs(p.y-d.y0)};
+    if(r.w>0.005&&r.h>0.005) wmState.rects.push(r);
+  }
+  wmState.drag=null; redrawWm();
+});
+wmCv.addEventListener('dblclick',e=>{   // 사각형 더블클릭 삭제
+  if(!wmState)return;
+  const p=wmPos(e);
+  const i=wmState.rects.findIndex(r=>p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h);
+  if(i>=0){wmState.rects.splice(i,1);redrawWm();}
+});
+
+document.getElementById('wm-save').addEventListener('click',()=>{
+  if(!wmState)return;
+  // 브러시 사용 여부 + bbox (원본 해상도 px) — 2px 스텝 샘플링으로 충분
+  const ctx=wmState.brushCv.getContext('2d');
+  const im=ctx.getImageData(0,0,wmState.vw,wmState.vh).data;
+  let minX=1e9,minY=1e9,maxX=-1,maxY=-1;
+  for(let y=0;y<wmState.vh;y+=2)for(let x=0;x<wmState.vw;x+=2){
+    if(im[(y*wmState.vw+x)*4+3]>10){
+      if(x<minX)minX=x; if(x>maxX)maxX=x;
+      if(y<minY)minY=y; if(y>maxY)maxY=y;}}
+  const hasBrush=maxX>=0;
+  ppMasks[wmState.file]={
+    rects:wmState.rects.map(r=>({...r})),
+    brush_png:hasBrush?wmState.brushCv.toDataURL('image/png'):null,
+    brush_bbox:hasBrush?{x:minX,y:minY,w:maxX-minX+1,h:maxY-minY+1}:null};
+  if(ppMasks[wmState.file].rects.length||hasBrush)
+    document.getElementById('pp-wm').checked=true;
+  selectFile(wmState.file,document.querySelector('#file-list li.sel'));
+  closeWmEditor();
+});
+document.getElementById('pp-wm-edit').addEventListener('click',e=>{e.preventDefault();openWmEditor();});
+
+// ── SSE ───────────────────────────────────────────────────────────────────────
+// _sseHandlers: job_id → handler fn  (자막 모달이 여기에 일시 등록)
+const _sseHandlers = {};
+
+function connectSSE(){
+  const es=new EventSource('/events');
+  es.onmessage=(msg)=>{
+    let ev;
+    try{ev=JSON.parse(msg.data);}catch(_){return;}
+    const job_id=ev.job_id;
+    if(!job_id) return;
+
+    // transcript 잡 ("tr-" 접두사) 은 다운로드 큐와 완전 분리.
+    // Why: job_id 접두사 체크로 race condition 없이 항상 차단 가능.
+    if(job_id.startsWith('tr-')){
+      if(_sseHandlers[job_id]) _sseHandlers[job_id](ev);
+      if(ev.event==='transcript_done') delete _sseHandlers[job_id];
+      return;
+    }
+
+    // 자막 모달 전용 핸들러 (레거시 경로 — 접두사 없는 구형 tr job_id 대응)
+    if(_sseHandlers[job_id]){
+      _sseHandlers[job_id](ev);
+      if(ev.event==='transcript_done') delete _sseHandlers[job_id];
+      return;
+    }
+
+    const url=ev.url||'';
+    const el=getOrCreateJobEl(job_id, url||ev.url||'(알 수 없음)');
+
+    switch(ev.event){
+      case 'created':
+        setJobStatus(el,'⏳ 대기','var(--muted)');
+        dlPanel(true);
+        break;
+      case 'status':
+        setJobStatus(el, ev.text, ev.color);
+        break;
+      case 'progress':
+        setJobProgress(el, ev.progress||0, ev.info||'', ev.indeterminate);
+        break;
+      case 'done':
+        setJobStatus(el,`✅ 완료${ev.quality?' ['+ev.quality+']':''}`, 'var(--green)');
+        setJobProgress(el,100,'완료');
+        el.querySelector('.job-cancel').disabled=true;
+        el.dataset.finished='1'; updateDlCount();
+        if(typeof refreshFileList==='function') refreshFileList();
+        break;
+      case 'failed':
+        setJobStatus(el,'❌ 실패','#cc3333');
+        el.querySelector('.job-info').textContent=(ev.error||'').slice(0,50);
+        el.querySelector('.job-cancel').disabled=true;
+        el.dataset.finished='1'; updateDlCount();
+        break;
+      case 'cancelled':
+        setJobStatus(el,'⏹ 취소됨','var(--muted)');
+        el.querySelector('.job-cancel').disabled=true;
+        el.dataset.finished='1'; updateDlCount();
+        break;
+    }
+  };
+  es.onerror=()=>setTimeout(connectSSE, 5000);
+}
+
+// 페이지 로드 시 기존 잡 복원
+(async()=>{
+  try{
+    const r=await fetch('/jobs');
+    const data=await r.json();
+    for(const job of(data.jobs||[])){
+      if(!['done','failed','cancelled'].includes(job.status)){
+        getOrCreateJobEl(job.job_id, job.url);
+        setJobStatus(jobEls[job.job_id], '⏳ 진행 중 (재연결)', 'var(--muted)');
+      }
+    }
+  }catch(_){}
+  connectSSE();
+})();
+
+// ── 트렌드 키워드 맵 ─────────────────────────────────────────────────────────
+
+function shortsNavScroll(dir){
+  const row=document.getElementById('grid-shorts');
+  if(!row) return;
+  const colW=158; // 148px 카드 + 10px 갭
+  const visW=row.clientWidth;
+  const cols=Math.max(1,Math.floor(visW/colW));
+  row.scrollBy({left:dir*cols*colW,behavior:'smooth'});
+}
+
+// 가로 스크롤 행(.shorts-row)을 viewport로 감싸고 좌우 오버레이 화살표를 단다.
+// 한 번 클릭에 화면에 보이는 열 수만큼 페이지 이동. 끝/처음에선 해당 화살표 숨김.
+function attachShortsArrows(row){
+  if(!row || row.dataset.arrowed) return;
+  row.dataset.arrowed='1';
+  const vp=document.createElement('div');
+  vp.className='shorts-viewport';
+  row.parentNode.insertBefore(vp,row);
+  vp.appendChild(row);
+  // 카드 폭(쇼츠 148 / 롱폼 248 등)을 첫 카드에서 실측 — 행 종류마다 다르다.
+  const colW=()=>{
+    const c=row.firstElementChild;
+    const gap=parseInt(getComputedStyle(row).columnGap||getComputedStyle(row).gap)||10;
+    return (c?c.offsetWidth:148)+gap;
+  };
+  const make=(dir,sym)=>{
+    const b=document.createElement('button');
+    b.type='button';
+    b.className='shorts-arrow '+(dir<0?'left':'right');
+    b.innerHTML=sym;
+    b.addEventListener('click',()=>{
+      const w=colW();
+      const cols=Math.max(1,Math.floor(row.clientWidth/w));
+      row.scrollBy({left:dir*cols*w,behavior:'smooth'});
+    });
+    vp.appendChild(b);
+    return b;
+  };
+  const lb=make(-1,'&#8249;');
+  const rb=make(1,'&#8250;');
+  const upd=()=>{
+    const max=row.scrollWidth-row.clientWidth-2;
+    lb.toggleAttribute('disabled', row.scrollLeft<=2);
+    rb.toggleAttribute('disabled', max<=0 || row.scrollLeft>=max);
+  };
+  row.addEventListener('scroll',upd,{passive:true});
+  requestAnimationFrame(upd);
+}
+
+async function loadTrendMap(force=false){
+  // 트렌드 키워드는 한국 위주 — geo는 'KR' 고정 (사용자 요구사항: 한국어 핫이슈 우선)
+  const geo='KR';
+  const cloud=document.getElementById('trend-cloud');
+  cloud.innerHTML='<div class="spinner"></div>';
+  document.getElementById('trend-ts').textContent='';
+  try{
+    const qs=new URLSearchParams({geo, category:_trendKwCat, period:_trendPeriod});
+    if(force) qs.set('force','1');
+    const r=await fetch(`/trends/keywords?${qs}`);
+    const data=await r.json();
+    renderTrendCloud(data);
+    const tsEl=document.getElementById('trend-ts');
+    if(data.updated_at){
+      const d=new Date(data.updated_at*1000);
+      const dateStr=d.toLocaleDateString('ko',{month:'numeric',day:'numeric'});
+      const timeStr=d.toLocaleTimeString('ko',{hour:'2-digit',minute:'2-digit'});
+      const periodLabel={today:'최근 24시간 · 실시간',week:'최근 일주일',month:'최근 한달'}[_trendPeriod]||'';
+      tsEl.textContent=`수집 기간: ${periodLabel} (${dateStr}) · 업데이트: ${timeStr}`;
+    }
+    if(data.error) tsEl.textContent='⚠ '+data.error;
+    if(!(data.keywords||[]).length){
+      cloud.innerHTML='<span style="color:var(--muted);font-size:13px">키워드를 불러오지 못했습니다 — 잠시 후 다시 시도하세요</span>';
+    }
+  }catch(_){
+    cloud.innerHTML='<span style="color:var(--muted);font-size:13px">트렌드 데이터 로드 실패 — 인터넷 연결을 확인하세요</span>';
+  }
+}
+
+// 트렌드 키워드 렌더 — data 객체를 받아 v2 groups[] 또는 기존 keywords[] 처리.
+// v2 groups (카테고리 탭): 사이트 직격 어댑터 응답 — 그대로 sub-section 분리.
+// 기존 keywords (전체/급상승): source 별로 GROUPS 분류 후 표시.
+function renderTrendCloud(data){
+  const cloud=document.getElementById('trend-cloud');
+  cloud.innerHTML='';
+
+  // ── v2 그룹 응답 (카테고리 탭 — 2026-05-28 재설계) ──
+  // 같은 카테고리 안에서 소스/인구 코호트별로 텍스트 헤더 sub-section 분리.
+  if(data && Array.isArray(data.groups) && data.groups.length){
+    _renderTrendGroupsV2(cloud, data.groups);
+    return;
+  }
+
+  // ── 폴백 (전체/급상승): source 분류 기존 로직 ──
+  const keywords = (data && data.keywords) || [];
+  const korOnly=keywords.filter(kw=>/[가-힣]/.test(kw.keyword));
+  const engShort=keywords.filter(kw=>!/[가-힣]/.test(kw.keyword) && kw.keyword.length<=6
+    && (kw.source==='signal'||kw.source==='google'||kw.source==='gnews'||kw.source==='youtube'));
+  const display=[...korOnly, ...engShort];
+  if(!display.length){
+    cloud.innerHTML='<span style="color:var(--muted)">키워드가 비어있습니다</span>';
+    return;
+  }
+  // 출처별 구역 분리 — 색이 아니라 텍스트 헤더로 구분
+  const GROUPS=[
+    {key:'signal',  label:'🔴 실시간 검색어'},
+    {key:'gnews',   label:'📰 뉴스 발행량 핫키워드'},
+    {key:'google',  label:'🔵 Google 트렌드'},
+    {key:'youtube', label:'▶ YouTube 트렌딩'},
+    {key:'suggest', label:'🔗 연관 키워드'},
+  ];
+  GROUPS.forEach(g=>{
+    const items=display.filter(kw=>(kw.source||'suggest')===g.key);
+    if(!items.length) return;
+    items.sort((a,b)=>(b.normalized||0)-(a.normalized||0));
+    let labelText=g.label;
+    // 일주일/한달은 누적 집계 결과 — '실시간'이 아니라 '누적 핫키워드'로 표기
+    if(g.key==='signal'){
+      if(_trendPeriod==='today')      labelText='🔴 실시간 검색어 (최근 24시간)';
+      else if(_trendPeriod==='week')  labelText='🔥 주간 누적 핫키워드';
+      else if(_trendPeriod==='month') labelText='🔥 월간 누적 핫키워드';
+    } else if(g.key==='google' && _trendPeriod!=='today'){
+      labelText='🔵 Google 누적 트렌드';
+    }
+
+    const group=document.createElement('div');
+    group.className='trend-group';
+    const lbl=document.createElement('div');
+    lbl.className='trend-group-label';
+    lbl.innerHTML=`${labelText} <span class="cnt">${items.length}</span>`;
+    group.appendChild(lbl);
+
+    const chips=document.createElement('div');
+    chips.className='trend-group-chips';
+    items.forEach(kw=>{
+      const el=document.createElement('span');
+      el.className='trend-kw '+(kw.source||'suggest');
+      el.textContent=kw.keyword;
+      const norm=kw.normalized||50;
+      el.style.fontSize=Math.round(12+(norm-10)/90*20)+'px';
+      el.title=(kw.raw_traffic||'');
+      el.addEventListener('click',()=>{
+        document.getElementById('q').value=kw.keyword;
+        doSearch();
+      });
+      chips.appendChild(el);
+    });
+    group.appendChild(chips);
+    cloud.appendChild(group);
+  });
+}
+
+// v2 그룹 렌더 — 카테고리 탭에서 사이트 직격 어댑터 응답을 sub-section으로 분리.
+// 메모리 feedback-ui-source-distinction: 색 코딩 아니라 텍스트 헤더/구역으로 출처 구분.
+function _renderTrendGroupsV2(cloud, groups){
+  groups.forEach(g=>{
+    const kws=(g.keywords||[]).slice(0,15);
+    if(!kws.length) return;
+    const div=document.createElement('div');
+    div.className='trend-group';
+    const lbl=document.createElement('div');
+    lbl.className='trend-group-label';
+    // 인구 코호트가 있으면 라벨에 이미 포함됐으므로 그대로 사용.
+    lbl.innerHTML=`${g.label} <span class="cnt">${kws.length}</span>`;
+    div.appendChild(lbl);
+
+    const chips=document.createElement('div');
+    chips.className='trend-group-chips';
+    kws.forEach(kw=>{
+      const el=document.createElement('span');
+      el.className='trend-kw '+(kw.source||'');
+      el.textContent=kw.keyword;
+      const norm=kw.normalized||50;
+      el.style.fontSize=Math.round(12+(norm-10)/90*20)+'px';
+      // evidence 가 우선 (v2), 없으면 raw_traffic (기존)
+      el.title=(kw.evidence||kw.raw_traffic||'');
+      el.addEventListener('click',()=>{
+        document.getElementById('q').value=kw.keyword;
+        doSearch();
+      });
+      chips.appendChild(el);
+    });
+    div.appendChild(chips);
+    cloud.appendChild(div);
+  });
+}
+
+document.getElementById('btn-trend-refresh').addEventListener('click',()=>loadTrendMap(true));
+
+// ── 모달 URL 복사 ────────────────────────────────────────────────────────────
+async function copyModalUrl(){
+  const a = document.getElementById('modal-orig');
+  const url = (a && a.href && a.href !== '#') ? a.href : (a ? a.getAttribute('href') : '');
+  if(!url || url === '#'){
+    if(typeof showToast==='function') showToast('⚠️ 복사할 URL이 없습니다');
+    return;
+  }
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      await navigator.clipboard.writeText(url);
+    } else {
+      // 폴백 — textarea 사용
+      const ta = document.createElement('textarea');
+      ta.value = url; document.body.appendChild(ta);
+      ta.select(); document.execCommand('copy');
+      ta.remove();
+    }
+    if(typeof showToast==='function') showToast('📋 URL 클립보드에 복사됨');
+  }catch(e){
+    if(typeof showToast==='function') showToast('❌ 복사 실패: '+e.message);
+  }
+}
+
+// ── 검색 모드 토글 (키워드 / 채널 / URL) ────────────────────────────────────
+const _searchModeSel = document.getElementById('searchMode');
+const _searchInput   = document.getElementById('q');
+function _applyMode(){
+  const m = _searchModeSel.value;
+  if(m === 'keyword')       _searchInput.placeholder = '키워드 검색 (한국어 · English · 中文)';
+  else if(m === 'channel')  _searchInput.placeholder = '채널명 검색 (YouTube)';
+  else if(m === 'url')      _searchInput.placeholder = 'URL 직접 다운로드 (https://...)';
+  else if(m === 'favorites'){
+    _searchInput.placeholder = '⭐ 즐겨찾기 채널 영상 (검색 버튼 클릭)';
+    // 즐겨찾기 모드 → 자동으로 피드 표시 (검색어 입력 불필요)
+    openFavoritesFeed();
+  }
+}
+_searchModeSel.addEventListener('change', _applyMode);
+_applyMode();
+
+// URL 모드 — 직접 다운로드 요청
+async function doUrlDownload(url){
+  try{
+    await fetch('/download', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({url, mode:'normal'})});
+    if(typeof showToast==='function') showToast('✅ 다운로드 대기열 추가됨');
+    if(typeof dlPanel==='function') dlPanel(true);
+  }catch(e){
+    if(typeof showToast==='function') showToast('❌ 다운로드 실패: '+e.message);
+  }
+}
+
+// 채널 검색 — /search/channels
+async function doChannelSearch(q){
+  _searching = true;
+  setStatus(`📺 "${q}" 채널 검색 중...`);
+  const resultsWrap = document.getElementById('results-wrap');
+  resultsWrap.innerHTML = '';
+  ['empty','cat-section','trending-section','rel-section','trend-section','home-fav-section'].forEach(id=>{
+    const el = document.getElementById(id);
+    if(el) el.style.display = 'none';
+  });
+  try{
+    const r = await fetch(`/search/channels?q=${encodeURIComponent(q)}&count=20`);
+    const data = await r.json();
+    const list = data.results || [];
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+    if(list.length === 0){
+      resultsWrap.innerHTML = `<div style="text-align:center;padding:40px;color:var(--muted)">"${q}" 채널을 찾을 수 없습니다</div>`;
+    } else {
+      list.forEach(ch => grid.appendChild(makeChannelCard(ch)));
+      resultsWrap.appendChild(grid);
+    }
+    setStatus(`📺 채널 ${list.length}개 발견`);
+  }catch(e){
+    setStatus('❌ 채널 검색 실패');
+  }finally{
+    _searching = false;
+  }
+}
+
+function makeChannelCard(ch){
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.dataset.channel = ch.channel_id || '';
+  const thumb = thumbProxy(ch.thumbnail || '');
+  const isFav = _favoritesSet.has(ch.channel_id);
+  const isBlock = _blockedSet.has(ch.channel_id);
+  card.innerHTML = `
+    <div class="thumb-wrap" style="aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;background:#222">
+      ${thumb?`<img src="${thumb}" loading="lazy" referrerpolicy="no-referrer" style="width:60%;border-radius:50%" onerror="this.style.display='none'">`:''}
+      <span class="badge-platform youtube">YouTube</span>
+    </div>
+    <div class="card-body">
+      <div class="card-title">${escHtml(ch.title)}</div>
+      <div class="card-meta">
+        <span>${escHtml(ch.subscribers_text||'')}</span>
+        ${ch.handle?`<span style="color:var(--muted);font-size:11px">${escHtml(ch.handle)}</span>`:''}
+      </div>
+      ${ch.description?`<div style="font-size:11px;color:var(--muted);margin-top:4px;max-height:2.6em;overflow:hidden">${escHtml(ch.description)}</div>`:''}
+      <div class="card-actions" style="margin-top:8px">
+        <button class="btn-play" data-act="view-videos">📺 영상 보기</button>
+        <button class="btn-dl"   data-act="${isFav?'unfav':'fav'}">${isFav?'⭐ 해제':'⭐ 즐겨찾기'}</button>
+        ${isBlock?'':`<button class="btn-dl" data-act="block" style="background:#3a1010;color:#ff8a8a">🚫</button>`}
+      </div>
+    </div>
+  `;
+  card.querySelector('[data-act="view-videos"]').onclick = ()=>{
+    // 실제 유튜브 채널로 이동하지 않고, 앱 내에서 이 채널 영상만 필터링해 표시
+    showOnlyChannel(ch.channel_id, ch.title);
+  };
+  const favBtn = card.querySelector('[data-act="fav"], [data-act="unfav"]');
+  favBtn.onclick = async ()=>{
+    if(isFav) await unfavoriteChannel(ch.channel_id);
+    else      await favoriteChannel(ch.channel_id, ch.title);
+    doChannelSearch(document.getElementById('q').value.trim());
+  };
+  const blockBtn = card.querySelector('[data-act="block"]');
+  if(blockBtn) blockBtn.onclick = async ()=>{
+    await blockChannel(ch.channel_id, ch.title);
+    doChannelSearch(document.getElementById('q').value.trim());
+  };
+  return card;
+}
+
+// 즐겨찾기 채널 피드 — 채널별 가로 행 (YouTube 홈 스타일)
+async function openFavoritesFeed(){
+  const resultsWrap = document.getElementById('results-wrap');
+  resultsWrap.innerHTML = '';
+  ['empty','cat-section','trending-section','rel-section','trend-section','home-fav-section'].forEach(id=>{
+    const el = document.getElementById(id);
+    if(el) el.style.display = 'none';
+  });
+  setStatus('⭐ 즐겨찾기 채널 최신 영상 로딩 중...');
+
+  try{
+    const r = await fetch('/api/channels/feed?per_channel=20');
+    const data = await r.json();
+    const channels = data.channels || [];
+    if(channels.length === 0){
+      resultsWrap.innerHTML = `<div style="text-align:center;padding:40px;color:var(--muted)">⭐ 즐겨찾기한 채널이 없습니다<br><br>영상 카드의 ⋯ 메뉴에서 채널을 즐겨찾기 추가하세요</div>`;
+      setStatus('');
+      return;
+    }
+    // 각 채널 = 가로 스크롤 행
+    for(const block of channels){
+      const ch  = block.channel;
+      const vds = block.videos || [];
+      const plat = (ch.id||'').split(':')[0];
+      const sec = document.createElement('div');
+      sec.style.cssText = 'margin-bottom:20px';
+      // 비-YouTube 채널은 영상 fetch 외부 API 미지원 — 안내
+      if(vds.length === 0 && plat !== 'youtube'){
+        sec.innerHTML = `
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;padding:0 4px">
+            <span style="font-weight:600">⭐ ${escHtml(ch.name||ch.id)}</span>
+            <span style="font-size:11px;color:#cc8800">⚠ ${plat} 채널 영상 자동 fetch 미지원</span>
+          </div>
+          <div style="padding:10px 14px;background:#1a1a1a;border:1px solid #333;border-radius:8px;font-size:12px;color:var(--muted)">
+            ${plat} 는 채널별 영상 API 가 차단되어 직접 가져올 수 없습니다.
+            카드 ⋯ 메뉴에서 즐겨찾기 해제하시거나, 키워드 검색으로 찾으세요.
+          </div>`;
+      } else {
+        // 롱폼/쇼츠 분리 — 폭이 다른 카드를 한 줄에 섞으면 그리드가 깨진다.
+        const longs  = vds.filter(v => !v.is_short);
+        const shorts = vds.filter(v =>  v.is_short);
+        const head = document.createElement('div');
+        head.style.cssText = 'display:flex;align-items:center;gap:8px;margin-bottom:8px;padding:0 4px';
+        head.innerHTML = `
+          <span style="font-weight:600">⭐ ${escHtml(ch.name||ch.id)}</span>
+          <span style="font-size:11px;color:var(--muted)">최근 3개월 ${vds.length}개 · 롱폼 ${longs.length} · Shorts ${shorts.length}</span>
+          <div style="flex:1;height:1px;background:var(--border)"></div>`;
+        sec.appendChild(head);
+        const addRow = (items, rowClass, label) => {
+          if(!items.length) return;
+          const sub = document.createElement('div');
+          sub.style.cssText = 'margin:2px 0 12px';
+          const lab = document.createElement('div');
+          lab.style.cssText = 'font-size:11px;font-weight:700;letter-spacing:.5px;color:var(--muted);margin:0 0 6px 4px';
+          lab.textContent = label;
+          const row = document.createElement('div');
+          row.className = rowClass;
+          row.dataset.row = ch.id;
+          items.forEach(v => row.appendChild(makeCard(v)));
+          sub.appendChild(lab); sub.appendChild(row);
+          sec.appendChild(sub);
+          attachShortsArrows(row);
+        };
+        addRow(longs,  'lf-row',     '🎬 롱폼 영상');
+        addRow(shorts, 'shorts-row', '📱 Shorts');
+      }
+      resultsWrap.appendChild(sec);
+    }
+    const ytChannels = channels.filter(c => (c.channel.id||'').startsWith('youtube:'));
+    const totalVids = channels.reduce((s,c)=>s+c.videos.length,0);
+    setStatus(`⭐ 채널 ${channels.length} (YouTube ${ytChannels.length}) · 영상 ${totalVids}개 (최근 3개월)`);
+  }catch(e){
+    setStatus('❌ 즐겨찾기 피드 실패');
+  }
+}
+
+// 홈 화면 — 즐겨찾기 채널 최근 3일 신영상 프리뷰
+// 페이지 로드 + brand-home 클릭 시 호출.
+// 분기: 즐겨찾기 0개 → 숨김(기존 empty 메시지 유지) / N개·신영상 0개 → 안내 메시지 /
+//       N개·신영상 ≥1 → 채널별 행 렌더(3일 신영상 0개 채널은 행 자체 숨김).
+async function loadHomeFavoritesPreview(){
+  const wrap  = document.getElementById('home-fav-section');
+  const empty = document.getElementById('empty');
+  if(!wrap) return;
+  wrap.innerHTML = '';
+  wrap.style.display = 'none';
+
+  // 로딩 중 임시 메시지 — fetch가 끝나면 분기별로 갈아끼움 (사용자: empty 빈 화면 → 로딩 중 표시)
+  const _restoreEmptyMsg = () => {
+    if(!empty) return;
+    const ico = empty.querySelector('.icon'); if(ico) ico.textContent = '🔍';
+    const msg = document.getElementById('empty-msg');
+    if(msg) msg.textContent = '키워드를 입력하거나 카테고리를 선택하세요';
+  };
+  if(empty){
+    const ico = empty.querySelector('.icon'); if(ico) ico.textContent = '⭐';
+    const msg = document.getElementById('empty-msg');
+    if(msg) msg.textContent = '즐겨찾기 채널 최신 영상 로딩 중...';
+    const sugs = document.getElementById('empty-sugs');
+    if(sugs) sugs.style.display = 'none';
+  }
+
+  let data = null;
+  try {
+    const r = await fetch('/api/channels/feed?per_channel=10&days=3');
+    data = await r.json();
+  } catch(_) { _restoreEmptyMsg(); return; }
+
+  const channels = (data && data.channels) || [];
+  if(channels.length === 0){ _restoreEmptyMsg(); return; }   // 즐겨찾기 0개 → 원래 안내 복원
+
+  // 즐겨찾기는 있지만 3일 신영상 0개 → empty 메시지를 갈아끼움 (헤더만 띄우지 않음)
+  const totalVids = channels.reduce((s,c)=> s + ((c.videos||[]).length), 0);
+  if(totalVids === 0){
+    if(empty){
+      empty.querySelector('.icon').textContent = '⭐';
+      const msg = document.getElementById('empty-msg');
+      if(msg) msg.textContent = `즐겨찾기 채널 ${channels.length}개에 최근 3일 새 영상이 없습니다`;
+    }
+    return;
+  }
+
+  // 활동 있는 채널만 행으로 렌더
+  const active = channels.filter(c => (c.videos||[]).length > 0);
+  const head = document.createElement('div');
+  head.style.cssText = 'display:flex;align-items:center;gap:8px;margin:4px 0 14px;padding:0 4px';
+  head.innerHTML = `
+    <span style="font-weight:700;font-size:15px">⭐ 즐겨찾기 채널 · 최근 3일</span>
+    <span style="font-size:12px;color:var(--muted)">${active.length}/${channels.length}채널 · 영상 ${totalVids}개</span>
+    <div style="flex:1;height:1px;background:var(--border)"></div>`;
+  wrap.appendChild(head);
+
+  for(const block of active){
+    const ch  = block.channel;
+    const vds = block.videos || [];
+    const plat = (ch.id||'').split(':')[0];
+    if(plat !== 'youtube') continue;   // 비-YouTube 는 fetch_channel_videos 미지원
+    const sec = document.createElement('div');
+    sec.style.cssText = 'margin-bottom:18px';
+
+    const longs  = vds.filter(v => !v.is_short);
+    const shorts = vds.filter(v =>  v.is_short);
+    const chHead = document.createElement('div');
+    chHead.style.cssText = 'display:flex;align-items:center;gap:8px;margin-bottom:8px;padding:0 4px';
+    chHead.innerHTML = `
+      <span style="font-weight:600">${escHtml(ch.name||ch.id)}</span>
+      <span style="font-size:11px;color:var(--muted)">${vds.length}개 · 롱폼 ${longs.length} · Shorts ${shorts.length}</span>
+      <div style="flex:1;height:1px;background:var(--border)"></div>`;
+    sec.appendChild(chHead);
+
+    const addRow = (items, rowClass, label) => {
+      if(!items.length) return;
+      const sub = document.createElement('div');
+      sub.style.cssText = 'margin:2px 0 10px';
+      const lab = document.createElement('div');
+      lab.style.cssText = 'font-size:11px;font-weight:700;letter-spacing:.5px;color:var(--muted);margin:0 0 6px 4px';
+      lab.textContent = label;
+      const row = document.createElement('div');
+      row.className = rowClass;
+      row.dataset.row = ch.id;
+      items.forEach(v => row.appendChild(makeCard(v)));
+      sub.appendChild(lab); sub.appendChild(row);
+      sec.appendChild(sub);
+      attachShortsArrows(row);
+    };
+    addRow(longs,  'lf-row',     '🎬 롱폼 영상');
+    addRow(shorts, 'shorts-row', '📱 Shorts');
+
+    wrap.appendChild(sec);
+  }
+
+  wrap.style.display = '';
+  // 즐겨찾기 피드가 떴으니 empty placeholder 는 숨김 (cat-section 등은 아래 유지)
+  if(empty) empty.style.display = 'none';
+}
+
+// 즐겨찾기 칩 더블클릭 시 → 즐겨찾기 피드 (단일 클릭은 모달 유지)
+document.addEventListener('DOMContentLoaded', ()=>{
+  const cf = document.getElementById('chip-favorites');
+  if(cf) cf.addEventListener('dblclick', openFavoritesFeed);
+});
+// DOMContentLoaded 가 이미 발생한 경우 대비
+setTimeout(()=>{
+  const cf = document.getElementById('chip-favorites');
+  if(cf && !cf._dblBound){ cf._dblBound = true; cf.addEventListener('dblclick', openFavoritesFeed); }
+}, 500);
+
+// ── 채널 즐겨찾기 / 차단 ─────────────────────────────────────────────────────
+let _channels = {blocked: [], favorites: []};
+let _blockedSet = new Set();
+let _favoritesSet = new Set();
+
+async function loadChannels(){
+  try{
+    const r = await fetch('/api/channels');
+    _channels = await r.json();
+    _blockedSet = new Set((_channels.blocked||[]).map(b=>b.id));
+    _favoritesSet = new Set((_channels.favorites||[]).map(f=>f.id));
+    const cb = document.getElementById('chip-blocked');
+    const cf = document.getElementById('chip-favorites');
+    if(cb){
+      cb.textContent = `🚫 차단 ${_blockedSet.size}`;
+      cb.classList.toggle('has', _blockedSet.size > 0);
+    }
+    if(cf){
+      cf.textContent = `⭐ 즐겨찾기 ${_favoritesSet.size}`;
+      cf.classList.toggle('has', _favoritesSet.size > 0);
+    }
+  }catch(_){}
+}
+
+async function _postChannel(endpoint, payload){
+  const r = await fetch(endpoint, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+  return r;
+}
+
+async function blockChannel(id, name){
+  if(_favoritesSet.has(id)){
+    if(!confirm(`"${name||id}"는 즐겨찾기 중입니다.\n차단하시면 즐겨찾기에서 자동 해제됩니다. 진행할까요?`)) return;
+  }
+  await _postChannel('/api/channels/block', {id, name});
+  await loadChannels();
+  // 화면에서 즉시 hide
+  document.querySelectorAll(`.card[data-channel="${CSS.escape(id)}"]`).forEach(c=>c.remove());
+  if(typeof showToast==='function') showToast(`🚫 ${name||id} 차단됨`);
+}
+async function unblockChannel(id){
+  await _postChannel('/api/channels/unblock', {id});
+  await loadChannels();
+}
+async function favoriteChannel(id, name){
+  const r = await _postChannel('/api/channels/favorite', {id, name});
+  if(r.status === 409){
+    if(typeof showToast==='function') showToast('⚠️ 차단된 채널은 즐겨찾기 불가');
+    return;
+  }
+  await loadChannels();
+  if(typeof showToast==='function') showToast(`⭐ ${name||id} 즐겨찾기`);
+}
+async function unfavoriteChannel(id){
+  await _postChannel('/api/channels/unfavorite', {id});
+  await loadChannels();
+}
+
+// 카드 ⋯ 메뉴 — channel_id 있으면 채널 액션, 없으면 영상 단위 액션
+function toggleCardMenu(e){
+  e.stopPropagation();
+  const btn   = e.currentTarget;
+  const cid   = btn.dataset.cid || '';
+  const cname = btn.dataset.cname || '';
+  const plat  = btn.dataset.plat || (cid||'').split(':')[0] || '';
+  const vurl  = btn.dataset.url || '';
+  // 토글 + 다른 메뉴 닫기. 메뉴는 body 로 portal 되므로 nextElementSibling 이 아니라
+  // _owner 참조로 "이 버튼이 연 메뉴인지" 판별한다.
+  const cur = document.querySelector('.card-menu-dropdown');
+  const wasMine = cur && cur._owner === btn;
+  document.querySelectorAll('.card-menu-dropdown').forEach(d=>d.remove());
+  if(wasMine) return;
+  const isBlocked = cid && _blockedSet.has(cid);
+  const isFav     = cid && _favoritesSet.has(cid);
+  const menu = document.createElement('div');
+  menu.className = 'card-menu-dropdown open';
+
+  // "채널 영상보기" 가능 조건: YouTube(채널ID 필요) 또는 TikTok(@핸들=uploader 필요)
+  const canViewChannel =
+    (plat === 'youtube' && !!cid) ||
+    (plat === 'tiktok'  && /^@?[\w.\-]+$/.test(cname));
+
+  if(cid){
+    // 모든 플랫폼 즐겨찾기 가능 — 외부 페이지 링크는 다 동작
+    // (영상 자동 fetch 는 YouTube/TikTok — 모달에서 차이 표시)
+    menu.innerHTML = `
+      ${canViewChannel?`<button data-act="chan">📺 채널 영상보기</button>`:''}
+      <button data-act="fav">${isFav?'⭐ 즐겨찾기 해제':'⭐ 이 채널 즐겨찾기'}</button>
+      <button data-act="block">${isBlocked?'🚫 차단 해제':'🚫 이 채널 차단'}</button>
+      <button data-act="copy">📋 영상 URL 복사</button>
+    `;
+    menu.querySelector('[data-act="fav"]').onclick = async (ev)=>{
+      ev.stopPropagation();
+      if(isFav) await unfavoriteChannel(cid);
+      else      await favoriteChannel(cid, cname);
+      menu.remove();
+    };
+    menu.querySelector('[data-act="block"]').onclick = async (ev)=>{
+      ev.stopPropagation();
+      if(isBlocked) await unblockChannel(cid);
+      else          await blockChannel(cid, cname);
+      menu.remove();
+    };
+  } else if(canViewChannel){
+    // channel_id 는 없지만(TikTok author_id 누락 등) @핸들로 채널 영상보기는 가능
+    menu.innerHTML = `
+      <button data-act="chan">📺 채널 영상보기</button>
+      <button data-act="copy">📋 영상 URL 복사</button>
+    `;
+  } else {
+    // channel_id 없음 (YouTube Shorts shelf 등) — 영상 단위 액션만
+    menu.innerHTML = `
+      <button data-act="copy">📋 영상 URL 복사</button>
+      <button disabled style="color:#666">⭐ 채널 정보 없음</button>
+    `;
+  }
+  // 공통: 채널 영상보기 (YouTube=channel_id, TikTok=@handle)
+  const chanBtn = menu.querySelector('[data-act="chan"]');
+  if(chanBtn) chanBtn.onclick = (ev)=>{
+    ev.stopPropagation();
+    menu.remove();
+    if(plat === 'tiktok'){
+      showOnlyChannel(cid || 'tiktok:', cname, {platform:'tiktok', handle:cname});
+    } else {
+      showOnlyChannel(cid, cname);
+    }
+  };
+  // 공통: URL 복사
+  const copyBtn = menu.querySelector('[data-act="copy"]');
+  if(copyBtn) copyBtn.onclick = async (ev)=>{
+    ev.stopPropagation();
+    if(vurl){
+      try{
+        await navigator.clipboard.writeText(vurl);
+        if(typeof showToast==='function') showToast('📋 URL 복사됨');
+      }catch(_){ if(typeof showToast==='function') showToast('❌ 복사 실패'); }
+    }
+    menu.remove();
+  };
+  // 카드 컨테이너(.shorts-row/.lf-row 는 overflow:auto → 드롭다운을 자른다)에서
+  // 벗어나도록 body 로 portal + fixed 위치 계산. 가장 왼쪽 카드 글자 짤림 해결.
+  menu._owner = btn;
+  document.body.appendChild(menu);
+  _positionCardMenu(menu, btn);
+}
+// 드롭다운을 버튼 기준 뷰포트 좌표(fixed)로 배치 — 좌/우/하단 넘침 클램프.
+function _positionCardMenu(menu, btn){
+  const r = btn.getBoundingClientRect();
+  menu.style.position = 'fixed';
+  menu.style.right = 'auto';
+  const mw = menu.offsetWidth || 200;
+  const mh = menu.offsetHeight || 0;
+  let left = Math.max(8, Math.min(r.right - mw, window.innerWidth - mw - 8));
+  let top  = r.bottom + 4;
+  if(top + mh > window.innerHeight - 8) top = Math.max(8, r.top - 4 - mh);
+  menu.style.left = left + 'px';
+  menu.style.top  = top + 'px';
+}
+// 외부 클릭 / 스크롤 / 리사이즈로 메뉴 닫기 (capture: 내부 가로행 스크롤도 잡아 floating 방지)
+function _closeCardMenus(){ document.querySelectorAll('.card-menu-dropdown').forEach(d=>d.remove()); }
+document.addEventListener('click', _closeCardMenus);
+window.addEventListener('scroll', _closeCardMenus, true);
+window.addEventListener('resize', _closeCardMenus);
+
+// 채널 ID → 외부 사이트 채널 페이지 URL
+// TikTok 의 @ 는 URL 인코딩하면 안 됨 (홈으로 redirect 됨). 그대로 사용.
+function _channelExternalUrl(cid, name){
+  const parts = (cid||'').split(':');
+  const plat  = parts[0]; const native = parts[1] || '';
+  if(plat === 'youtube')     return `https://www.youtube.com/channel/${native}`;
+  if(plat === 'reddit')      return `https://www.reddit.com/r/${native}`;
+  if(plat === 'xiaohongshu') return `https://www.xiaohongshu.com/user/profile/${native}`;
+  if(plat === 'tiktok'){
+    // name 이 @username 형식이면 그대로 (인코딩 X — @는 path 에서 유효 문자)
+    if(name && name.startsWith('@')) return `https://www.tiktok.com/${name}`;
+    // 이름 없으면 검색으로 (numeric id 만 갖고 직접 페이지 불가)
+    return `https://www.tiktok.com/search?q=${encodeURIComponent(name||native)}`;
+  }
+  if(plat === 'douyin'){
+    if(name && name.startsWith('@')) return `https://www.douyin.com/user/${name.slice(1)}`;
+    return `https://www.douyin.com/`;
+  }
+  return '#';
+}
+
+// 프로그램 내에서 "이 채널만 보기" — fetch_channel_videos 호출 + 결과 표시
+// opts.platform / opts.handle 로 TikTok(@핸들) 지원. 미지정 시 cid 에서 플랫폼 추론.
+async function showOnlyChannel(cid, name, opts){
+  opts = opts || {};
+  closeChannelModal();
+  const plat = opts.platform || (cid||'').split(':')[0];
+  const resultsWrap = document.getElementById('results-wrap');
+  resultsWrap.innerHTML = '';
+  ['empty','cat-section','trending-section','rel-section','trend-section','home-fav-section'].forEach(id=>{
+    const el = document.getElementById(id); if(el) el.style.display = 'none';
+  });
+  const label = name || cid;
+  setStatus(`📺 ${label} 채널 영상 로딩 중...`);
+
+  // YouTube=channel_id / TikTok=@handle. 그 외(Douyin/XHS)는 외부 API 차단 → 안내.
+  let qs;
+  if(plat === 'youtube'){
+    qs = `channel_id=${encodeURIComponent(cid)}&count=30&days=365`;
+  } else if(plat === 'tiktok'){
+    const handle = opts.handle || name || '';
+    qs = `channel_id=${encodeURIComponent(cid||'tiktok:')}&handle=${encodeURIComponent(handle)}&count=30&days=0`;
+  } else {
+    resultsWrap.innerHTML = `
+      <div style="text-align:center;padding:40px;color:var(--muted)">
+        ⚠ ${plat} 채널 영상 자동 fetch 미지원 (외부 API 차단)<br><br>
+        <a href="${_channelExternalUrl(cid, name)}" target="_blank" style="color:var(--btn);text-decoration:none">🌐 외부 채널 페이지 열기 ↗</a>
+      </div>`;
+    setStatus('');
+    return;
+  }
+  try{
+    const r = await fetch(`/api/channel/videos?${qs}`);
+    const data = await r.json();
+    const vids = data.videos || [];
+    if(!vids.length){
+      resultsWrap.innerHTML = `
+        <div style="text-align:center;padding:40px;color:var(--muted)">
+          ${escHtml(label)}: 가져온 영상이 없습니다.<br><br>
+          ${plat==='tiktok'?'TikTok 비공개·지역제한 계정이거나 일시 차단일 수 있습니다.<br>':''}
+          <a href="${_channelExternalUrl(cid, name)}" target="_blank" style="color:var(--btn);text-decoration:none">🌐 외부 채널 페이지 열기 ↗</a>
+        </div>`;
+      setStatus('');
+      return;
+    }
+    renderChannelVideos(resultsWrap, vids);
+    setStatus(`📺 ${label} — 영상 ${vids.length}개`);
+  }catch(e){
+    setStatus('❌ 채널 로딩 실패');
+  }
+}
+
+// 채널 영상 목록 렌더 — 쇼츠(가로행+화살표) / 롱폼(균일 16:9 격자) 분리해 격자 짤림 방지
+function renderChannelVideos(wrap, vids){
+  const shorts = vids.filter(v => v.is_short);
+  const longs  = vids.filter(v => !v.is_short);
+  if(shorts.length){
+    const sec = document.createElement('div');
+    sec.style.cssText = 'margin-bottom:16px';
+    sec.innerHTML = `
+      <div style="font-size:11px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);margin-bottom:7px;display:flex;align-items:center;gap:6px">
+        📱 <span>Shorts (${shorts.length})</span><div style="flex:1;height:1px;background:var(--border)"></div>
+      </div>
+      <div class="shorts-row"></div>`;
+    const row = sec.querySelector('.shorts-row');
+    shorts.forEach(v => row.appendChild(makeCard(v)));
+    wrap.appendChild(sec);
+    attachShortsArrows(row);
+  }
+  if(longs.length){
+    if(shorts.length){
+      const hdr = document.createElement('div');
+      hdr.style.cssText = 'font-size:11px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);margin:0 0 8px;display:flex;align-items:center;gap:6px';
+      hdr.innerHTML = `🎬 <span>롱폼 영상 (${longs.length})</span><div style="flex:1;height:1px;background:var(--border)"></div>`;
+      wrap.appendChild(hdr);
+    }
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+    longs.forEach(v => grid.appendChild(makeCard(v)));
+    wrap.appendChild(grid);
+  }
+}
+
+// 채널 관리 모달
+function openChannelModal(type){
+  const list  = type === 'blocked' ? _channels.blocked : _channels.favorites;
+  const title = type === 'blocked' ? '🚫 차단된 채널' : '⭐ 즐겨찾기 채널';
+  document.getElementById('chan-modal-title').textContent = `${title} (${list.length})`;
+  const ul = document.getElementById('chan-modal-list');
+  if(!list.length){
+    ul.innerHTML = `<li id="chan-modal-empty">비어있음</li>`;
+  } else {
+    ul.innerHTML = list.map(c=>{
+      const isFav = type === 'favorites';
+      return `
+        <li>
+          <span class="ch-name" title="${escHtml(c.id)}">${escHtml(c.name||c.id)}</span>
+          <span class="ch-id">${escHtml(c.id.split(':')[0])}</span>
+          ${isFav?`<button data-act="only"  data-cid="${escHtml(c.id)}" data-cname="${escHtml(c.name||'')}" title="이 채널 영상만 보기" style="background:#1a3a5a;color:#8acfff">📺 이 채널만</button>`:''}
+          <button data-act="open"  data-cid="${escHtml(c.id)}" data-cname="${escHtml(c.name||'')}" title="외부 채널 페이지 열기" style="background:#333">🌐 페이지</button>
+          <button data-act="rm" data-cid="${escHtml(c.id)}" data-type="${type}">해제</button>
+        </li>
+      `;
+    }).join('');
+    ul.querySelectorAll('button').forEach(b=>{
+      const act = b.dataset.act;
+      b.onclick = async ()=>{
+        const cid = b.dataset.cid;
+        const cname = b.dataset.cname || '';
+        if(act === 'open'){
+          window.open(_channelExternalUrl(cid, cname), '_blank');
+        } else if(act === 'only'){
+          showOnlyChannel(cid, cname);
+        } else if(act === 'rm'){
+          if(b.dataset.type === 'blocked') await unblockChannel(cid);
+          else                              await unfavoriteChannel(cid);
+          openChannelModal(type);
+        }
+      };
+    });
+  }
+  document.getElementById('chan-modal-overlay').classList.add('open');
+}
+function closeChannelModal(e){
+  if(e && e.target.id !== 'chan-modal-overlay' && e.type !== 'click') return;
+  document.getElementById('chan-modal-overlay').classList.remove('open');
+}
+
+// 초기 로드
+loadChannels().then(()=> loadHomeFavoritesPreview());
+// 📊 트렌드 키워드 + 🔥 Hot YouTube 트렌딩 — 페이지 첫 로드 시 자동 표시
+// (기존: 사용자가 '불러오기' 버튼을 직접 눌러야 fetch — UX 마찰 제거)
+loadTrendMap();
+loadTrending();
+// 中 번역 기본 OFF — 첫 로드 시 자동 체크하지 않는다.
+// (중화권 플랫폼/ZH 언어를 직접 선택하면 그때 _enableTrLang('zh') 로 자동 체크됨)
+
+// ── 자막/트랜스크립트 모달 ────────────────────────────────────────────────────
+
+let _trCurrentUrl    = '';
+let _trCurrentJobId  = '';   // 원본 추출 job_id
+let _trOriginalResult= null;  // 원본 결과 (segments, original_language ...)
+let _trTranslatedJobs= {};    // target_lang → 번역된 job_id (모달 1회 세션 캐시)
+let _trResultCache   = {};    // url → 원본 result (세션 내 캐시)
+
+// 지역 접미사 제거한 기본 언어코드 (en-US → en)
+function _normLang(s){ return (s||'').split('-')[0].toLowerCase(); }
+
+function openTrModal(url, title, platform){
+  _trCurrentUrl     = url;
+  _trCurrentJobId   = '';
+  _trOriginalResult = null;
+  _trTranslatedJobs = {};
+
+  document.getElementById('tr-overlay').classList.add('open');
+  document.getElementById('tr-title').textContent = title || url;
+  document.getElementById('tr-body').innerHTML  = '';
+  document.getElementById('tr-fulltext').style.display = 'none';
+  document.getElementById('tr-fulltext').textContent   = '';
+  document.getElementById('tr-meta').textContent       = '';
+  document.getElementById('tr-status').classList.remove('show');
+  document.getElementById('tr-extract-btn').style.display = 'none';
+  document.getElementById('tr-dl-txt').disabled = true;
+  document.getElementById('tr-dl-vtt').disabled = true;
+  document.getElementById('tr-dl-srt').disabled = true;
+  document.getElementById('tr-view-wrap').style.display = 'none';
+
+  // 재시도 버튼 (에러 시에만 노출)
+  document.getElementById('tr-extract-btn').onclick = ()=> doTrExtract();
+
+  // 캐시 hit → 즉시 렌더, 아니면 원본 자동 추출
+  if(_trResultCache[url]){
+    _trCurrentJobId   = _trResultCache[url].job_id || '';
+    _trOriginalResult = _trResultCache[url];
+    renderTrResult(_trResultCache[url]);
+  } else {
+    doTrExtract();
+  }
+}
+
+function closeTrModal(){
+  document.getElementById('tr-overlay').classList.remove('open');
+}
+
+// 원본 자막을 추출한다 (번역 없이 — translate:false). 화면엔 원본을 표시.
+async function doTrExtract(){
+  const url = _trCurrentUrl;
+  if(!url) return;
+
+  document.getElementById('tr-extract-btn').style.display = 'none';
+  document.getElementById('tr-body').innerHTML          = '';
+  document.getElementById('tr-fulltext').style.display  = 'none';
+  document.getElementById('tr-view-wrap').style.display = 'none';
+  document.getElementById('tr-meta').textContent        = '';
+  _showTrStatus('스크립트 불러오는 중... (자막 없는 영상은 음성인식으로 30초~2분 소요)', true);
+
+  try {
+    const resp = await fetch('/transcript', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        url, prefer_lang: 'ko', allow_whisper: false, whisper_model: 'base',
+        translate: false
+      }),
+    });
+    // Why: calling .json() on a non-JSON response (empty body, HTML error page)
+    // throws "Unexpected end of JSON input". Always check resp.ok first and
+    // wrap .json() in try/catch so a server-side crash gives a readable message.
+    let data;
+    try {
+      data = await resp.json();
+    } catch(_) {
+      throw new Error(`서버 응답 파싱 실패 (HTTP ${resp.status})`);
+    }
+    if(!resp.ok || data.error){
+      _showTrStatus('오류: '+(data.error||`HTTP ${resp.status}`), false, true);
+      document.getElementById('tr-extract-btn').style.display = '';
+      return;
+    }
+
+    _trCurrentJobId = data.job_id;
+    // SSE 를 통해 transcript_done 이벤트 수신 후 결과 조회
+    _listenForTrResult(data.job_id, url);
+
+  } catch(e){
+    _showTrStatus('요청 실패: '+e.message, false, true);
+    document.getElementById('tr-extract-btn').style.display = '';
+  }
+}
+
+function _listenForTrResult(jobId, url){
+  // _sseHandlers[jobId] に핸들러 등록 → connectSSE()의 onmessage 가 호출해줌
+  _sseHandlers[jobId] = (ev)=>{
+    // 중간 단계 상태 메시지는 표시하지 않음 — "추출 중..." 단일 표시 유지
+    if(ev.event === 'transcript_done'){
+      _fetchTrResult(jobId, url);
+    }
+  };
+  // 폴링 폴백 (SSE 연결이 아직 안 된 경우 등 방어 목적 — 3초 간격, 최대 2분)
+  let tries = 0;
+  const poll = setInterval(async ()=>{
+    tries++;
+    if(tries > 40 || !_sseHandlers[jobId]){
+      clearInterval(poll);
+      if(tries > 40) _showTrStatus('타임아웃 — 결과 조회 실패', false, true);
+      return;
+    }
+    try {
+      const r = await fetch(`/transcript/result/${jobId}`);
+      if(r.status === 404) return;   // 아직 준비 안 됨
+      // Why: .json() on empty/non-JSON body throws; wrap separately so 404
+      // early-return above still works cleanly without catching its own path.
+      let d;
+      try { d = await r.json(); } catch(_){ return; }
+      if(!r.ok) return;  // 500 등 — 다음 폴링 시도로 넘어감
+      clearInterval(poll);
+      delete _sseHandlers[jobId];
+      _trResultCache[url]  = d;
+      _trOriginalResult    = d;
+      renderTrResult(d);
+    } catch(_){}
+  }, 3000);
+}
+
+async function _fetchTrResult(jobId, url){
+  try {
+    const r = await fetch(`/transcript/result/${jobId}`);
+    // Why: guard against empty-body errors before attempting JSON parse
+    let d;
+    try { d = await r.json(); } catch(_) { throw new Error(`HTTP ${r.status} — 응답 파싱 실패`); }
+    if(!r.ok){ throw new Error(d.error || `HTTP ${r.status}`); }
+    _trResultCache[url]  = d;
+    _trOriginalResult    = d;
+    renderTrResult(d);
+  } catch(e){
+    _showTrStatus('결과 조회 실패: '+e.message, false, true);
+    document.getElementById('tr-extract-btn').style.display = '';
+  }
+}
+
+// 원본 결과를 화면에 표시한다 (번역 없이). 저장 버튼은 선택 언어로 번역 후 다운로드.
+function renderTrResult(result){
+  document.getElementById('tr-status').classList.remove('show');
+
+  const segs = result.segments || [];
+  const body = document.getElementById('tr-body');
+  const ft   = document.getElementById('tr-fulltext');
+
+  if(result.error && !segs.length){
+    body.innerHTML = `<div style="color:#f87171;font-size:13px;padding:6px 0">${escHtml(result.error)}</div>`;
+    ft.style.display = 'none';
+    document.getElementById('tr-meta').textContent = '';
+    document.getElementById('tr-view-wrap').style.display = 'none';
+    document.getElementById('tr-extract-btn').style.display = '';  // 재시도 노출
+    return;
+  }
+
+  if(!segs.length){
+    body.innerHTML = '<div style="color:var(--muted);font-size:13px;padding:6px 0">자막 없음</div>';
+    ft.style.display = 'none';
+    document.getElementById('tr-view-wrap').style.display = 'none';
+    document.getElementById('tr-extract-btn').style.display = '';
+    return;
+  }
+
+  // 전문 텍스트를 단일 블록으로 표시 (원본 언어, 타임스탬프 없이)
+  const fullTxt = result.full_text || segs.map(s=>s.text).join(' ');
+  body.innerHTML = `<div id="tr-text-block" style="font-size:13px;line-height:1.8;white-space:pre-wrap;color:var(--text)">${escHtml(fullTxt)}</div>`;
+  ft.style.display = 'none';
+  document.getElementById('tr-extract-btn').style.display = 'none';
+
+  // 저장 버튼 활성화 — 클릭 시 선택 언어로 번역 후 다운로드 (화면은 원본 유지)
+  document.getElementById('tr-view-wrap').style.display = 'flex';
+  document.getElementById('tr-dl-txt').disabled = false;
+  document.getElementById('tr-dl-vtt').disabled = false;
+  document.getElementById('tr-dl-srt').disabled = false;
+  document.getElementById('tr-dl-txt').onclick = ()=>_dlTranslated('txt');
+  document.getElementById('tr-dl-vtt').onclick = ()=>_dlTranslated('vtt');
+  document.getElementById('tr-dl-srt').onclick = ()=>_dlTranslated('srt');
+
+  // 메타 표시 — 원본 언어 + 방법 + 저장 안내
+  const methodLabel = {
+    ytdlp_sub: '내장 자막', ytdlp_auto: '자동 생성 자막', ytapi_native: '내장 자막',
+    ytapi_auto: '자동 생성 자막', whisper: 'Whisper 음성인식', translated: '번역', none: '없음'
+  };
+  const origLang = result.original_language || result.language || '?';
+  document.getElementById('tr-meta').textContent =
+    `${segs.length}개 세그먼트  ·  원본 언어: ${origLang}  ·  방법: ${methodLabel[result.method]||result.method}  ·  저장 버튼을 누르면 위 '저장 언어'로 번역해 다운로드${result.error?' · ⚠ '+result.error:''}`;
+}
+
+// 선택한 저장 언어로 번역 후 다운로드. 원본 언어와 같으면 원본을 그대로 저장.
+async function _dlTranslated(fmt){
+  const target   = document.getElementById('tr-lang-sel').value;
+  const origLang = (_trOriginalResult && (_trOriginalResult.original_language || _trOriginalResult.language)) || 'unknown';
+
+  const _download = (jid)=>{
+    const a=document.createElement('a');
+    a.href=`/transcript/result/${jid}?format=${fmt}`;
+    a.download='';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  };
+
+  // 원본 언어 == 저장 언어 → 번역 없이 원본 저장
+  if(_normLang(target) === _normLang(origLang)){
+    _download(_trCurrentJobId);
+    return;
+  }
+
+  try {
+    _showTrStatus(`'${target}'(으)로 번역 중... 저장 준비`, true);
+    const jid = await _ensureTranslatedJob(target);
+    document.getElementById('tr-status').classList.remove('show');
+    _download(jid);
+  } catch(e){
+    _showTrStatus('저장 실패: '+e.message, false, true);
+  }
+}
+
+// 선택 언어로 번역된 job_id 를 확보한다 (세션 캐시 → 없으면 번역 요청 후 완료 대기).
+function _ensureTranslatedJob(target){
+  return new Promise((resolve, reject)=>{
+    if(_trTranslatedJobs[target]){ resolve(_trTranslatedJobs[target]); return; }
+    fetch('/transcript/translate', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ job_id: _trCurrentJobId, target_lang: target })
+    }).then(async resp=>{
+      let d; try { d = await resp.json(); } catch(_){ reject(new Error('번역 요청 응답 파싱 실패')); return; }
+      if(!resp.ok || d.error){ reject(new Error(d.error || `HTTP ${resp.status}`)); return; }
+      const jid = d.job_id;
+      let done = false;
+      const finish = ()=>{ if(!done){ done=true; delete _sseHandlers[jid]; _trTranslatedJobs[target]=jid; resolve(jid); } };
+      _sseHandlers[jid] = (ev)=>{ if(ev.event==='transcript_done'){ finish(); } };
+      // 폴링 폴백 (2초 간격, 최대 2분)
+      let tries=0;
+      const poll=setInterval(async ()=>{
+        tries++;
+        if(done){ clearInterval(poll); return; }
+        if(tries>60){ clearInterval(poll); delete _sseHandlers[jid]; reject(new Error('번역 타임아웃')); return; }
+        try {
+          const r=await fetch('/transcript/result/'+jid);
+          if(r.status===404) return;
+          let rd; try{ rd=await r.json(); }catch(_){ return; }
+          if(!r.ok) return;
+          clearInterval(poll); finish();
+        } catch(_){}
+      }, 2000);
+    }).catch(reject);
+  });
+}
+
+function toggleTrView(){ /* deprecated — full text only */ }
+
+function _showTrStatus(msg, loading=false, isErr=false){
+  const el   = document.getElementById('tr-status');
+  const spin = el.querySelector('.tr-spinner');
+  const txt  = document.getElementById('tr-status-text');
+  el.classList.add('show');
+  spin.style.display    = loading ? 'block' : 'none';
+  txt.textContent       = msg;
+  txt.style.color       = isErr ? '#f87171' : 'var(--muted)';
+}
+
+function _fmtTrTs(sec){
+  const m = Math.floor(sec/60);
+  const s = Math.floor(sec%60);
+  return `${m}:${String(s).padStart(2,'0')}`;
+}
+
+// ── 서버 heartbeat ────────────────────────────────────────────────────────────
+// 탭이 열려있는 동안 5초마다 핑. heartbeat 끊기면 서버 watchdog 가 자연 종료.
+// F5 새로고침은 1-2초만에 새 heartbeat 재개되므로 watchdog 통과.
+// (이전 sendBeacon /api/shutdown 방식은 F5 도 종료로 잘못 해석 → 제거)
+fetch('/api/heartbeat').catch(()=>{});
+setInterval(()=>fetch('/api/heartbeat').catch(()=>{}), 5000);
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible') fetch('/api/heartbeat').catch(()=>{});
+});
+</script>
+</body>
+</html>
